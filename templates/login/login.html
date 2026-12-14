@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+    <style>
+        body {
+            background: linear-gradient(135deg, #1E293B 0%, #334155 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+        }
+        .login-card {
+            border-radius: 1rem;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-xl-5 col-lg-6 col-md-8">
+            <div class="card o-hidden border-0 shadow-lg login-card my-5">
+                <div class="card-body p-4 p-md-5 bg-white">
+                    <div class="text-center mb-4">
+                        <img src="/static/img/yellowdot-icon.svg" alt="Yellow Dot" style="width: 78px; height: 78px;" class="mb-2">
+                        <h1 class="h3 font-weight-bold text-gray-900 mb-1">Yellow Dot</h1>
+                        <p class="text-muted small mb-0">동문회 · 지역모임 · 취미 · 골프 등 내 모든 모임을 한 곳에서</p>
+                    </div>
+
+                    {% if error %}
+                    <div class="alert alert-danger small py-2">{{ error }}</div>
+                    {% endif %}
+
+                    <form method="post" action="/login">
+                        <div class="form-group">
+                            <label class="small font-weight-bold text-gray-700">아이디</label>
+                            <input type="text" name="loginId" class="form-control" placeholder="아이디를 입력하세요 (체험: admin)" required autofocus>
+                        </div>
+                        <div class="form-group">
+                            <label class="small font-weight-bold text-gray-700">비밀번호</label>
+                            <input type="password" name="password" class="form-control" placeholder="비밀번호를 입력하세요 (체험: 1234)" required>
+                        </div>
+                        <button type="submit" class="btn btn-yd btn-block py-2 shadow-sm">
+                            <i class="fas fa-sign-in-alt mr-1"></i>로그인
+                        </button>
+                    </form>
+
+                    <div class="alert alert-warning small mt-3 mb-2 py-2" style="background-color: #FFFBEB; border-color: #FDE68A; color: #92400E;">
+                        <strong><i class="fas fa-info-circle mr-1"></i>데모 체험 계정:</strong> 아이디 <code>admin</code> / 비밀번호 <code>1234</code><br>
+                        (동문회, 골프모임, IT포럼, 산악회 등 4개 모임 다중 소속 체험 가능)
+                    </div>
+
+                    <hr>
+                    <div class="text-center">
+                        <a class="small font-weight-bold text-primary" href="/register">새 회원 계정 만들기 (회원가입)</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'comm/script.html' %}
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800 font-weight-bold">
+                            <i class="fas fa-users text-warning mr-2"></i>전체 모임 탐색 및 개설
+                        </h1>
+                        <p class="text-muted small mb-0">지역(주소), 학교(동문), 직장/단체 등 조직 기반 모임을 찾거나 새 모임을 만드세요.</p>
+                    </div>
+                    <button type="button" class="btn btn-yd btn-sm shadow-sm mt-2 mt-md-0" data-toggle="modal" data-target="#createGroupModal">
+                        <i class="fas fa-plus mr-1"></i>새 모임 만들기
+                    </button>
+                </div>
+
+                <!-- 필터 바 -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-body py-3">
+                        <form method="get" action="/groups" class="form-row align-items-center">
+                            <div class="col-md-3 mb-2 mb-md-0">
+                                <select name="orgType" class="form-control form-control-sm" onchange="this.form.submit()">
+                                    <option value="">전체 조직 유형</option>
+                                    {% for k, v in ORG_TYPE_LABELS.items() %}
+                                    <option value="{{ k }}" {% if filter_orgType == k %}selected{% endif %}>{{ v }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-2 mb-md-0">
+                                <input type="text" name="q" class="form-control form-control-sm" value="{{ filter_q }}" placeholder="모임명, 조직명, 소개 검색...">
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-dark btn-sm btn-block">검색</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 모임 카드 목록 -->
+                <div class="row">
+                    {% for g in all_groups %}
+                    <div class="col-xl-4 col-md-6 mb-4">
+                        <div class="card shadow-sm h-100 yd-card-hover">
+                            <div class="card-body d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="badge badge-yd">{{ GROUP_TYPE_LABELS.get(g.groupType, g.groupType) }}</span>
+                                        <small class="text-muted">
+                                            {{ ORG_TYPE_LABELS.get(g.orgType, '일반') }} &middot; {{ g.orgName if g.orgName else '독립' }}
+                                        </small>
+                                    </div>
+                                    <h5 class="font-weight-bold text-dark mb-2">{{ g.groupName }}</h5>
+                                    <p class="small text-muted mb-3">{{ g.groupDesc if g.groupDesc else '모임 설명이 없습니다.' }}</p>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                                    <span class="small text-muted">회원 <strong>{{ g.memberCount }}</strong>명</span>
+                                    {% if g.groupNo in my_group_ids %}
+                                    <a href="/group/{{ g.groupNo }}" class="btn btn-sm btn-outline-dark font-weight-bold">
+                                        <i class="fas fa-check text-success mr-1"></i>참여중 · 열기
+                                    </a>
+                                    {% else %}
+                                    <form method="post" action="/groups/join/{{ g.groupNo }}">
+                                        <button type="submit" class="btn btn-sm btn-yd">가입하기</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% if not all_groups %}
+                    <div class="col-12 text-center py-5 text-muted">검색 조건에 맞는 모임이 없습니다.</div>
+                    {% endif %}
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 새 모임 만들기 모달 -->
+<div class="modal fade" id="createGroupModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/create">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">새 모임 만들기</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">모임명 *</label>
+                        <input type="text" name="groupName" class="form-control form-control-sm" placeholder="예: 부산대 경영학과 10학번 모임" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">모임 유형</label>
+                            <select name="groupType" class="form-control form-control-sm">
+                                {% for k, v in GROUP_TYPE_LABELS.items() %}
+                                <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">상위 조직 (주소·학교·단체)</label>
+                            <select name="orgNo" class="form-control form-control-sm">
+                                <option value="">선택 안 함 (독립 모임)</option>
+                                {% for o in orgs %}
+                                <option value="{{ o.orgNo }}">
+                                    [{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}] {% if o.parentName %}{{ o.parentName }} > {% endif %}{{ o.orgName }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">내 직책</label>
+                        <input type="text" name="myRoleTitle" class="form-control form-control-sm" value="회장" placeholder="예: 회장, 모임장, 총무">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">모임 소개</label>
+                        <textarea name="groupDesc" class="form-control form-control-sm" rows="3" placeholder="모임 목적과 활동 안내를 입력하세요."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">모임 생성하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% include 'comm/script.html' %}
+</body>
+</html>

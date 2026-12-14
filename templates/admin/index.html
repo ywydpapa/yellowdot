@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800 font-weight-bold">
+                            <i class="fas fa-cogs text-warning mr-2"></i>기초자료 관리 (관리자)
+                        </h1>
+                        <p class="text-muted small mb-0">사용자(회원), 모임, 조직(지역·학교·단체) 기초자료를 생성하고 관리합니다.</p>
+                    </div>
+                    <form method="get" action="/admin" class="form-inline mt-2 mt-md-0">
+                        <input type="hidden" name="tab" value="{{ tab }}">
+                        <div class="input-group input-group-sm">
+                            <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="이름·아이디·모임명 검색">
+                            <div class="input-group-append">
+                                <button class="btn btn-outline-secondary" type="submit"><i class="fas fa-search"></i></button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+
+                {% if msg %}
+                <div class="alert alert-success alert-dismissible fade show small py-2" role="alert">
+                    {% if msg == 'member_created' %}새 사용자가 생성되었습니다.
+                    {% elif msg == 'member_updated' %}사용자 정보가 수정되었습니다. (직장/주소 변경 시 이력이 자동 기록됩니다)
+                    {% elif msg == 'member_deleted' %}사용자가 비활성화(삭제)되었습니다.
+                    {% elif msg == 'group_created' %}새 모임이 생성되었습니다.
+                    {% elif msg == 'group_updated' %}모임 정보가 수정되었습니다.
+                    {% elif msg == 'group_deleted' %}모임이 삭제되었습니다.
+                    {% elif msg == 'org_created' %}새 조직이 생성되었습니다.
+                    {% elif msg == 'org_updated' %}조직 정보가 수정되었습니다.
+                    {% elif msg == 'org_deleted' %}조직이 삭제되었습니다.
+                    {% else %}처리가 완료되었습니다.{% endif %}
+                    <button type="button" class="close py-1" data-dismiss="alert"><span>&times;</span></button>
+                </div>
+                {% endif %}
+
+                {% if err %}
+                <div class="alert alert-danger alert-dismissible fade show small py-2" role="alert">
+                    {% if err == 'duplicate_id' %}이미 사용 중인 로그인 아이디입니다.
+                    {% elif err == 'cannot_delete_self' %}현재 로그인한 관리자 계정은 삭제할 수 없습니다.
+                    {% else %}요청 처리 중 오류가 발생했습니다.{% endif %}
+                    <button type="button" class="close py-1" data-dismiss="alert"><span>&times;</span></button>
+                </div>
+                {% endif %}
+
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <a class="nav-link {% if tab == 'members' %}active font-weight-bold{% endif %}" href="/admin?tab=members{% if q %}&q={{ q }}{% endif %}">
+                            <i class="fas fa-user mr-1"></i>사용자 관리 ({{ members|length }})
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if tab == 'groups' %}active font-weight-bold{% endif %}" href="/admin?tab=groups{% if q %}&q={{ q }}{% endif %}">
+                            <i class="fas fa-users mr-1"></i>모임 관리 ({{ groups|length }})
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if tab == 'orgs' %}active font-weight-bold{% endif %}" href="/admin?tab=orgs">
+                            <i class="fas fa-sitemap mr-1"></i>조직 관리 ({{ orgs|length }})
+                        </a>
+                    </li>
+                </ul>
+
+                {% if tab == 'members' %}
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">전체 사용자 목록</h6>
+                        <button class="btn btn-yd btn-sm" data-toggle="modal" data-target="#createMemberModal">
+                            <i class="fas fa-user-plus mr-1"></i>새 사용자 생성
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 text-center">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>번호</th>
+                                        <th>아이디</th>
+                                        <th>성명</th>
+                                        <th>권한</th>
+                                        <th>연락처</th>
+                                        <th>직장 / 직위</th>
+                                        <th>사진 / 명함</th>
+                                        <th>주소</th>
+                                        <th>관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in members %}
+                                    <tr>
+                                        <td class="small text-muted">{{ m.memberNo }}</td>
+                                        <td class="small font-weight-bold">{{ m.loginId }}</td>
+                                        <td class="font-weight-bold text-dark">{{ m.memberName }}</td>
+                                        <td>
+                                            <span class="badge {% if m.role == 'ADMIN' %}badge-warning text-dark{% else %}badge-light border{% endif %}">
+                                                {{ m.role }}
+                                            </span>
+                                        </td>
+                                        <td class="small">{{ m.phone if m.phone else '-' }}</td>
+                                        <td class="small">{{ m.companyName if m.companyName else '-' }}{% if m.jobTitle %} ({{ m.jobTitle }}){% endif %}</td>
+                                        <td class="small">
+                                            {% if m.photoPath %}
+                                            <a href="{{ m.photoPath }}" target="_blank" title="사진 보기">
+                                                <img src="{{ m.photoPath }}" alt="사진" class="rounded-circle border" style="width: 26px; height: 26px; object-fit: cover;">
+                                            </a>
+                                            {% endif %}
+                                            {% if m.cardPath %}
+                                            <a href="{{ m.cardPath }}" target="_blank" class="badge badge-info ml-1">명함</a>
+                                            {% endif %}
+                                            {% if not m.photoPath and not m.cardPath %}-{% endif %}
+                                        </td>
+                                        <td class="small text-muted">{{ m.address if m.address else '-' }}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small edit-member-btn"
+                                                data-memberno="{{ m.memberNo }}"
+                                                data-loginid="{{ m.loginId }}"
+                                                data-membername="{{ m.memberName }}"
+                                                data-phone="{{ m.phone or '' }}"
+                                                data-email="{{ m.email or '' }}"
+                                                data-membermf="{{ m.memberMF or 'M' }}"
+                                                data-birthdate="{{ m.birthDate or '' }}"
+                                                data-birthtype="{{ m.birthType or 'S' }}"
+                                                data-companyname="{{ m.companyName or '' }}"
+                                                data-jobtitle="{{ m.jobTitle or '' }}"
+                                                data-address="{{ m.address or '' }}"
+                                                data-photopath="{{ m.photoPath or '' }}"
+                                                data-cardpath="{{ m.cardPath or '' }}"
+                                                data-role="{{ m.role or 'USER' }}">수정</button>
+                                            {% if m.memberNo != user_No %}
+                                            <form method="post" action="/admin/member/delete" class="d-inline" onsubmit="return confirm('해당 사용자를 삭제(비활성화)하시겠습니까?');">
+                                                <input type="hidden" name="memberNo" value="{{ m.memberNo }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">삭제</button>
+                                            </form>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                {% elif tab == 'groups' %}
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">전체 모임 목록</h6>
+                        <button class="btn btn-yd btn-sm" data-toggle="modal" data-target="#createGroupAdminModal">
+                            <i class="fas fa-plus-circle mr-1"></i>새 모임 생성
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 text-center">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>번호</th>
+                                        <th>유형</th>
+                                        <th>상위 조직</th>
+                                        <th>모임명</th>
+                                        <th>공개</th>
+                                        <th>회원/게시글</th>
+                                        <th>관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for g in groups %}
+                                    <tr>
+                                        <td class="small text-muted">{{ g.groupNo }}</td>
+                                        <td><span class="badge badge-yd">{{ GROUP_TYPE_LABELS.get(g.groupType, g.groupType) }}</span></td>
+                                        <td class="small text-muted">{{ g.orgName if g.orgName else '-' }}</td>
+                                        <td class="font-weight-bold">
+                                            <a href="/group/{{ g.groupNo }}" class="text-dark">{{ g.groupName }}</a>
+                                        </td>
+                                        <td class="small">{{ '공개' if g.isPublic == 'Y' else '비공개' }}</td>
+                                        <td class="small">{{ g.memberCount }}명 / {{ g.boardCount }}건</td>
+                                        <td>
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small edit-group-btn"
+                                                data-groupno="{{ g.groupNo }}"
+                                                data-groupname="{{ g.groupName }}"
+                                                data-grouptype="{{ g.groupType }}"
+                                                data-orgno="{{ g.orgNo if g.orgNo else '' }}"
+                                                data-groupdesc="{{ g.groupDesc or '' }}"
+                                                data-ispublic="{{ g.isPublic or 'Y' }}">수정</button>
+                                            <form method="post" action="/admin/group/delete" class="d-inline" onsubmit="return confirm('해당 모임을 삭제하시겠습니까?');">
+                                                <input type="hidden" name="groupNo" value="{{ g.groupNo }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">삭제</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                {% else %}
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">전체 조직 목록</h6>
+                        <button class="btn btn-yd btn-sm" data-toggle="modal" data-target="#createOrgModal">
+                            <i class="fas fa-plus-circle mr-1"></i>새 조직 생성
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 text-center">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>번호</th>
+                                        <th>유형</th>
+                                        <th>상위 조직</th>
+                                        <th>조직명</th>
+                                        <th>설명</th>
+                                        <th>정렬</th>
+                                        <th>소속 모임</th>
+                                        <th>관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for o in orgs %}
+                                    <tr>
+                                        <td class="small text-muted">{{ o.orgNo }}</td>
+                                        <td><span class="badge badge-yd">{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}</span></td>
+                                        <td class="small text-muted">{{ o.parentName if o.parentName else '-' }}</td>
+                                        <td class="font-weight-bold text-dark">{{ o.orgName }}</td>
+                                        <td class="small text-muted">{{ o.orgDesc if o.orgDesc else '-' }}</td>
+                                        <td class="small">{{ o.sortOrder }}</td>
+                                        <td class="small">{{ o.groupCount }}개</td>
+                                        <td>
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small edit-org-btn"
+                                                data-orgno="{{ o.orgNo }}"
+                                                data-orgtype="{{ o.orgType }}"
+                                                data-parentorgno="{{ o.parentOrgNo if o.parentOrgNo else '' }}"
+                                                data-orgname="{{ o.orgName }}"
+                                                data-orgdesc="{{ o.orgDesc or '' }}"
+                                                data-sortorder="{{ o.sortOrder or 1 }}">수정</button>
+                                            <form method="post" action="/admin/org/delete" class="d-inline" onsubmit="return confirm('해당 조직을 삭제하시겠습니까?');">
+                                                <input type="hidden" name="orgNo" value="{{ o.orgNo }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">삭제</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 새 사용자 생성 모달 -->
+<div class="modal fade" id="createMemberModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/member/create" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">새 사용자 생성</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">아이디 *</label>
+                            <input type="text" name="loginId" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">초기 비밀번호 *</label>
+                            <input type="password" name="password" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">성명 *</label>
+                            <input type="text" name="memberName" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">권한</label>
+                            <select name="role" class="form-control form-control-sm">
+                                <option value="USER">일반 사용자 (USER)</option>
+                                <option value="ADMIN">관리자 (ADMIN)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">연락처</label>
+                            <input type="text" name="phone" class="form-control form-control-sm" placeholder="010-0000-0000">
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">이메일</label>
+                            <input type="email" name="email" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">성별</label>
+                            <select name="memberMF" class="form-control form-control-sm">
+                                <option value="M">남성</option>
+                                <option value="F">여성</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">생년월일</label>
+                            <input type="date" name="birthDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">양력 / 음력</label>
+                            <select name="birthType" class="form-control form-control-sm">
+                                <option value="S">양력</option>
+                                <option value="L">음력</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">직장 / 사업체명</label>
+                            <input type="text" name="companyName" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">직위</label>
+                            <input type="text" name="jobTitle" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">주소</label>
+                        <input type="text" name="address" class="form-control form-control-sm">
+                    </div>
+                    <div class="form-row mb-0">
+                        <div class="form-group col-md-6 mb-0">
+                            <label class="small font-weight-bold">프로필 사진</label>
+                            <input type="file" name="photoFile" accept="image/*" class="form-control-file form-control-sm">
+                        </div>
+                        <div class="form-group col-md-6 mb-0">
+                            <label class="small font-weight-bold">명함 이미지</label>
+                            <input type="file" name="cardFile" accept="image/*" class="form-control-file form-control-sm">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">사용자 생성</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 사용자 수정 모달 -->
+<div class="modal fade" id="editMemberModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/member/update" enctype="multipart/form-data">
+                <input type="hidden" name="memberNo" id="editMemberNo">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">사용자 정보 수정 (<span id="editMemberLoginId"></span>)</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">성명 *</label>
+                            <input type="text" name="memberName" id="editMemberName" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">새 비밀번호 (변경 시만 입력)</label>
+                            <input type="password" name="password" class="form-control form-control-sm" placeholder="미입력 시 유지">
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">권한</label>
+                            <select name="role" id="editMemberRole" class="form-control form-control-sm">
+                                <option value="USER">일반 사용자 (USER)</option>
+                                <option value="ADMIN">관리자 (ADMIN)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">연락처</label>
+                            <input type="text" name="phone" id="editMemberPhone" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">이메일</label>
+                            <input type="email" name="email" id="editMemberEmail" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">성별</label>
+                            <select name="memberMF" id="editMemberMF" class="form-control form-control-sm">
+                                <option value="M">남성</option>
+                                <option value="F">여성</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">생년월일</label>
+                            <input type="date" name="birthDate" id="editMemberBirthDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="small font-weight-bold">양력 / 음력</label>
+                            <select name="birthType" id="editMemberBirthType" class="form-control form-control-sm">
+                                <option value="S">양력</option>
+                                <option value="L">음력</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">직장 / 사업체명</label>
+                            <input type="text" name="companyName" id="editMemberCompany" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">직위</label>
+                            <input type="text" name="jobTitle" id="editMemberJob" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">주소</label>
+                        <input type="text" name="address" id="editMemberAddress" class="form-control form-control-sm">
+                    </div>
+                    <div class="form-row mb-0">
+                        <div class="form-group col-md-6 mb-0">
+                            <label class="small font-weight-bold">프로필 사진</label>
+                            <div id="editMemberPhotoPreview" class="mb-1 d-none">
+                                <a id="editMemberPhotoLink" href="#" target="_blank" class="small mr-2">현재 사진 보기</a>
+                                <label class="small text-danger mb-0"><input type="checkbox" name="removePhoto" value="1" id="editRemovePhoto"> 삭제</label>
+                            </div>
+                            <input type="file" name="photoFile" accept="image/*" class="form-control-file form-control-sm">
+                        </div>
+                        <div class="form-group col-md-6 mb-0">
+                            <label class="small font-weight-bold">명함 이미지</label>
+                            <div id="editMemberCardPreview" class="mb-1 d-none">
+                                <a id="editMemberCardLink" href="#" target="_blank" class="small mr-2">현재 명함 보기</a>
+                                <label class="small text-danger mb-0"><input type="checkbox" name="removeCard" value="1" id="editRemoveCard"> 삭제</label>
+                            </div>
+                            <input type="file" name="cardFile" accept="image/*" class="form-control-file form-control-sm">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 새 모임 생성 모달 (관리자) -->
+<div class="modal fade" id="createGroupAdminModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/group/create">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">새 모임 생성 (관리자)</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">모임명 *</label>
+                        <input type="text" name="groupName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">모임 유형</label>
+                            <select name="groupType" class="form-control form-control-sm">
+                                {% for k, v in GROUP_TYPE_LABELS.items() %}
+                                <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">상위 조직</label>
+                            <select name="orgNo" class="form-control form-control-sm">
+                                <option value="">선택 안 함</option>
+                                {% for o in orgs %}
+                                <option value="{{ o.orgNo }}">[{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}] {{ o.orgName }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">초기 모임장(관리자) 지정</label>
+                            <select name="ownerMemberNo" class="form-control form-control-sm">
+                                <option value="">지정 안 함 (미가입 상태)</option>
+                                {% for am in all_members %}
+                                <option value="{{ am.memberNo }}">{{ am.memberName }} ({{ am.loginId }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">지정 모임장 직책명</label>
+                            <input type="text" name="ownerRoleTitle" class="form-control form-control-sm" value="모임장">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">공개 여부</label>
+                        <select name="isPublic" class="form-control form-control-sm">
+                            <option value="Y">공개</option>
+                            <option value="N">비공개</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">모임 소개</label>
+                        <textarea name="groupDesc" rows="3" class="form-control form-control-sm"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">모임 생성</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 모임 수정 모달 -->
+<div class="modal fade" id="editGroupAdminModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/group/update">
+                <input type="hidden" name="groupNo" id="editGroupNo">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">모임 정보 수정</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">모임명 *</label>
+                        <input type="text" name="groupName" id="editGroupName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">모임 유형</label>
+                            <select name="groupType" id="editGroupType" class="form-control form-control-sm">
+                                {% for k, v in GROUP_TYPE_LABELS.items() %}
+                                <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">상위 조직</label>
+                            <select name="orgNo" id="editGroupOrgNo" class="form-control form-control-sm">
+                                <option value="">선택 안 함</option>
+                                {% for o in orgs %}
+                                <option value="{{ o.orgNo }}">[{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}] {{ o.orgName }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">공개 여부</label>
+                        <select name="isPublic" id="editGroupIsPublic" class="form-control form-control-sm">
+                            <option value="Y">공개</option>
+                            <option value="N">비공개</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">모임 소개</label>
+                        <textarea name="groupDesc" id="editGroupDesc" rows="3" class="form-control form-control-sm"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 새 조직 생성 모달 -->
+<div class="modal fade" id="createOrgModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/org/create">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">새 조직 생성</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">조직 유형</label>
+                            <select name="orgType" class="form-control form-control-sm">
+                                {% for k, v in ORG_TYPE_LABELS.items() %}
+                                <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">정렬 순서</label>
+                            <input type="number" name="sortOrder" class="form-control form-control-sm" value="1">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">상위 조직</label>
+                        <select name="parentOrgNo" class="form-control form-control-sm">
+                            <option value="">최상위 조직</option>
+                            {% for o in orgs %}
+                            <option value="{{ o.orgNo }}">[{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}] {{ o.orgName }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">조직명 *</label>
+                        <input type="text" name="orgName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">설명</label>
+                        <input type="text" name="orgDesc" class="form-control form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">조직 생성</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 조직 수정 모달 -->
+<div class="modal fade" id="editOrgModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/admin/org/update">
+                <input type="hidden" name="orgNo" id="editOrgNo">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">조직 정보 수정</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">조직 유형</label>
+                            <select name="orgType" id="editOrgType" class="form-control form-control-sm">
+                                {% for k, v in ORG_TYPE_LABELS.items() %}
+                                <option value="{{ k }}">{{ v }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">정렬 순서</label>
+                            <input type="number" name="sortOrder" id="editOrgSortOrder" class="form-control form-control-sm" value="1">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">상위 조직</label>
+                        <select name="parentOrgNo" id="editOrgParentOrgNo" class="form-control form-control-sm">
+                            <option value="">최상위 조직</option>
+                            {% for o in orgs %}
+                            <option value="{{ o.orgNo }}">[{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}] {{ o.orgName }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">조직명 *</label>
+                        <input type="text" name="orgName" id="editOrgName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">설명</label>
+                        <input type="text" name="orgDesc" id="editOrgDesc" class="form-control form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% include 'comm/script.html' %}
+<script>
+    $(document).on('click', '.edit-member-btn', function () {
+        const b = $(this);
+        $('#editMemberNo').val(b.data('memberno'));
+        $('#editMemberLoginId').text(b.data('loginid'));
+        $('#editMemberName').val(b.data('membername'));
+        $('#editMemberPhone').val(b.data('phone'));
+        $('#editMemberEmail').val(b.data('email'));
+        $('#editMemberMF').val(b.data('membermf'));
+        $('#editMemberBirthDate').val(b.data('birthdate'));
+        $('#editMemberBirthType').val(b.data('birthtype'));
+        $('#editMemberCompany').val(b.data('companyname'));
+        $('#editMemberJob').val(b.data('jobtitle'));
+        $('#editMemberAddress').val(b.data('address'));
+        $('#editMemberRole').val(b.data('role'));
+        $('#editRemovePhoto').prop('checked', false);
+        $('#editRemoveCard').prop('checked', false);
+        const photoPath = b.data('photopath');
+        if (photoPath) {
+            $('#editMemberPhotoLink').attr('href', photoPath);
+            $('#editMemberPhotoPreview').removeClass('d-none');
+        } else {
+            $('#editMemberPhotoPreview').addClass('d-none');
+        }
+        const cardPath = b.data('cardpath');
+        if (cardPath) {
+            $('#editMemberCardLink').attr('href', cardPath);
+            $('#editMemberCardPreview').removeClass('d-none');
+        } else {
+            $('#editMemberCardPreview').addClass('d-none');
+        }
+        $('#editMemberModal').modal('show');
+    });
+
+    $(document).on('click', '.edit-group-btn', function () {
+        const b = $(this);
+        $('#editGroupNo').val(b.data('groupno'));
+        $('#editGroupName').val(b.data('groupname'));
+        $('#editGroupType').val(b.data('grouptype'));
+        $('#editGroupOrgNo').val(b.data('orgno'));
+        $('#editGroupDesc').val(b.data('groupdesc'));
+        $('#editGroupIsPublic').val(b.data('ispublic'));
+        $('#editGroupAdminModal').modal('show');
+    });
+
+    $(document).on('click', '.edit-org-btn', function () {
+        const b = $(this);
+        $('#editOrgNo').val(b.data('orgno'));
+        $('#editOrgType').val(b.data('orgtype'));
+        $('#editOrgParentOrgNo').val(b.data('parentorgno'));
+        $('#editOrgName').val(b.data('orgname'));
+        $('#editOrgDesc').val(b.data('orgdesc'));
+        $('#editOrgSortOrder').val(b.data('sortorder'));
+        $('#editOrgModal').modal('show');
+    });
+</script>
+</body>
+</html>

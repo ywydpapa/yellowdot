@@ -1,0 +1,92 @@
+<ul class="navbar-nav bg-yd-sidebar sidebar sidebar-dark accordion" id="accordionSidebar">
+
+    <!-- Sidebar - Brand -->
+    <a class="sidebar-brand d-flex align-items-center justify-content-center py-3" href="/dashboard">
+        <div class="sidebar-brand-icon">
+            <img src="/static/img/yellowdot-icon.svg" alt="Yellow Dot" style="width: 38px; height: 38px;">
+        </div>
+        <div class="sidebar-brand-text mx-2 font-weight-bold" style="letter-spacing: 0.5px; color: #FFD54F;">
+            Yellow Dot
+        </div>
+    </a>
+
+    <hr class="sidebar-divider my-0">
+
+    <li class="nav-item">
+        <a class="nav-link" href="/dashboard">
+            <i class="fas fa-fw fa-th-large"></i>
+            <span>내 모임 허브</span>
+        </a>
+    </li>
+
+    <hr class="sidebar-divider">
+
+    <!-- 내 소속 모임 바로가기 (핵심 장점) -->
+    <div class="sidebar-heading d-flex justify-content-between align-items-center pr-3">
+        <span>내 소속 모임 ({{ my_groups|length }})</span>
+    </div>
+
+    {% for mg in my_groups %}
+    <li class="nav-item {% if active_group_no == mg.groupNo %}active{% endif %}">
+        <a class="nav-link py-2" href="/group/{{ mg.groupNo }}">
+            <span class="yd-dot-ring mr-2"></span>
+            <span class="text-truncate" style="max-width: 135px; display: inline-block; vertical-align: middle;">{{ mg.groupName }}</span>
+            {% if mg.isFavorite == 'Y' %}
+            <i class="fas fa-star text-warning ml-1" style="font-size: 0.7rem;"></i>
+            {% endif %}
+        </a>
+    </li>
+    {% endfor %}
+    {% if not my_groups %}
+    <li class="nav-item">
+        <a class="nav-link py-2 text-white-50 small" href="/groups">
+            <i class="fas fa-plus-circle mr-1"></i>모임에 가입해 보세요
+        </a>
+    </li>
+    {% endif %}
+
+    <hr class="sidebar-divider">
+
+    <div class="sidebar-heading">탐색 및 조직 관리</div>
+
+    <li class="nav-item">
+        <a class="nav-link" href="/groups">
+            <i class="fas fa-fw fa-users"></i>
+            <span>전체 모임 탐색/개설</span>
+        </a>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link" href="/orgs">
+            <i class="fas fa-fw fa-sitemap"></i>
+            <span>조직 구조 (주소·학교·단체)</span>
+        </a>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link" href="/profile">
+            <i class="fas fa-fw fa-user-circle"></i>
+            <span>내 프로필 관리</span>
+        </a>
+    </li>
+
+    {% if user_Role == 'ADMIN' %}
+    <hr class="sidebar-divider">
+
+    <div class="sidebar-heading">시스템 관리자</div>
+
+    <li class="nav-item">
+        <a class="nav-link" href="/admin">
+            <i class="fas fa-fw fa-cogs"></i>
+            <span>기초자료 관리</span>
+        </a>
+    </li>
+    {% endif %}
+
+    <hr class="sidebar-divider d-none d-md-block">
+
+    <div class="text-center d-none d-md-inline">
+        <button class="rounded-circle border-0" id="sidebarToggle"></button>
+    </div>
+
+</ul>

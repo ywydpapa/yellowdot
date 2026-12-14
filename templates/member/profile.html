@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <h1 class="h3 mb-3 text-gray-800 font-weight-bold">
+                    <i class="fas fa-user-circle text-warning mr-2"></i>내 프로필 및 소속 모임
+                </h1>
+
+                {% if saved %}
+                <div class="alert alert-success small py-2">프로필 정보가 성공적으로 저장되었습니다.</div>
+                {% endif %}
+
+                <div class="row">
+                    <div class="col-lg-7 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header py-3 bg-white">
+                                <h6 class="m-0 font-weight-bold text-gray-800">기본 회원 정보</h6>
+                            </div>
+                            <div class="card-body">
+                                <form method="post" action="/profile/save" enctype="multipart/form-data">
+                                    <div class="form-row">
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">성명 *</label>
+                                            <input type="text" name="memberName" class="form-control form-control-sm" value="{{ me.memberName }}" required>
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">성별</label>
+                                            <select name="memberMF" class="form-control form-control-sm">
+                                                <option value="M" {% if me.memberMF == 'M' %}selected{% endif %}>남성</option>
+                                                <option value="F" {% if me.memberMF == 'F' %}selected{% endif %}>여성</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">연락처</label>
+                                            <input type="text" name="phone" class="form-control form-control-sm" value="{{ me.phone if me.phone else '' }}">
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">이메일</label>
+                                            <input type="email" name="email" class="form-control form-control-sm" value="{{ me.email if me.email else '' }}">
+                                        </div>
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">생년월일</label>
+                                            <input type="date" name="birthDate" class="form-control form-control-sm" value="{{ me.birthDate if me.birthDate else '' }}">
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">양력 / 음력</label>
+                                            <select name="birthType" class="form-control form-control-sm">
+                                                <option value="S" {% if me.birthType != 'L' %}selected{% endif %}>양력</option>
+                                                <option value="L" {% if me.birthType == 'L' %}selected{% endif %}>음력</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">직장 / 사업체명</label>
+                                            <input type="text" name="companyName" class="form-control form-control-sm" value="{{ me.companyName if me.companyName else '' }}">
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">직위</label>
+                                            <input type="text" name="jobTitle" class="form-control form-control-sm" value="{{ me.jobTitle if me.jobTitle else '' }}">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="small font-weight-bold">주소</label>
+                                        <input type="text" name="address" class="form-control form-control-sm" value="{{ me.address if me.address else '' }}">
+                                    </div>
+                                    <div class="form-row border-top pt-3 mt-3">
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">프로필 사진</label>
+                                            {% if me.photoPath %}
+                                            <div class="mb-2 d-flex align-items-center">
+                                                <a href="{{ me.photoPath }}" target="_blank">
+                                                    <img src="{{ me.photoPath }}" alt="프로필 사진" class="rounded border" style="width: 64px; height: 64px; object-fit: cover;">
+                                                </a>
+                                                <div class="form-check ml-3">
+                                                    <input class="form-check-input" type="checkbox" name="removePhoto" value="1" id="removePhotoCheck">
+                                                    <label class="form-check-label small text-danger" for="removePhotoCheck">사진 삭제</label>
+                                                </div>
+                                            </div>
+                                            {% endif %}
+                                            <input type="file" name="photoFile" accept="image/*" class="form-control-file form-control-sm">
+                                        </div>
+                                        <div class="form-group col-md-6">
+                                            <label class="small font-weight-bold">명함 이미지</label>
+                                            {% if me.cardPath %}
+                                            <div class="mb-2 d-flex align-items-center">
+                                                <a href="{{ me.cardPath }}" target="_blank">
+                                                    <img src="{{ me.cardPath }}" alt="명함 이미지" class="rounded border" style="max-width: 110px; max-height: 64px; object-fit: cover;">
+                                                </a>
+                                                <div class="form-check ml-3">
+                                                    <input class="form-check-input" type="checkbox" name="removeCard" value="1" id="removeCardCheck">
+                                                    <label class="form-check-label small text-danger" for="removeCardCheck">명함 삭제</label>
+                                                </div>
+                                            </div>
+                                            {% endif %}
+                                            <input type="file" name="cardFile" accept="image/*" class="form-control-file form-control-sm">
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-yd btn-sm">프로필 저장</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header py-3 bg-white">
+                                <h6 class="m-0 font-weight-bold text-gray-800">내가 소속된 모임 ({{ my_groups|length }})</h6>
+                            </div>
+                            <div class="card-body">
+                                {% for g in my_groups %}
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <div>
+                                        <a href="/group/{{ g.groupNo }}" class="font-weight-bold text-dark">{{ g.groupName }}</a>
+                                        <div class="small text-muted">{{ g.roleTitle }} &middot; 회원 {{ g.memberCount }}명</div>
+                                    </div>
+                                    <a href="/group/{{ g.groupNo }}" class="btn btn-xs btn-outline-dark py-0 px-2 small">열기</a>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="card shadow-sm mt-4">
+                            <div class="card-header py-3 bg-white">
+                                <h6 class="m-0 font-weight-bold text-gray-800">직장 / 주소 변경 이력 ({{ histories|length }})</h6>
+                            </div>
+                            <div class="card-body">
+                                {% if histories %}
+                                    {% for h in histories %}
+                                    <div class="border-bottom pb-2 mb-2 small">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            {% if h.changeType == 'WORK' %}
+                                            <span class="badge badge-info">직장 변경</span>
+                                            {% else %}
+                                            <span class="badge badge-secondary">주소 변경</span>
+                                            {% endif %}
+                                            <span class="text-muted">{{ h.changeDate }}</span>
+                                        </div>
+                                        {% if h.changeType == 'WORK' %}
+                                        <div class="text-muted">
+                                            {{ h.prevCompanyName or '-' }}{% if h.prevJobTitle %} ({{ h.prevJobTitle }}){% endif %}
+                                            &rarr;
+                                            <strong class="text-dark">{{ h.newCompanyName or '-' }}{% if h.newJobTitle %} ({{ h.newJobTitle }}){% endif %}</strong>
+                                        </div>
+                                        {% else %}
+                                        <div class="text-muted">
+                                            {{ h.prevAddress or '-' }}
+                                            &rarr;
+                                            <strong class="text-dark">{{ h.newAddress or '-' }}</strong>
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                {% else %}
+                                    <div class="small text-muted">기록된 직장/주소 변경 이력이 없습니다.</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'comm/script.html' %}
+</body>
+</html>

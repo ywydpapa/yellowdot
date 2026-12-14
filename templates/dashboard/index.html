@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <!-- 헤더 -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800 font-weight-bold">
+                            <span class="yd-dot-ring mr-2" style="width:18px; height:18px; vertical-align: -2px;"></span>내 모임 허브
+                        </h1>
+                        <p class="text-muted small mb-0">{{ user_Name }}님이 소속된 모임 목록을 한눈에 관리하고 바로 전환할 수 있습니다.</p>
+                    </div>
+                    <div class="mt-2 mt-md-0">
+                        <a href="/orgs" class="btn btn-outline-secondary btn-sm mr-1">
+                            <i class="fas fa-sitemap mr-1"></i>조직 구조 관리
+                        </a>
+                        <a href="/groups" class="btn btn-yd btn-sm shadow-sm">
+                            <i class="fas fa-plus mr-1"></i>새 모임 만들기 / 가입
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 1. 내가 소속된 모임 카드 목록 (핵심 기능) -->
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <h5 class="font-weight-bold text-gray-800 mb-0">
+                        <i class="fas fa-star text-warning mr-1"></i>내 소속 모임 ({{ my_groups|length }}개)
+                    </h5>
+                    <a href="/groups" class="small font-weight-bold text-primary">전체 모임 보기 &rarr;</a>
+                </div>
+
+                <div class="row mb-4">
+                    {% for g in my_groups %}
+                    <div class="col-xl-3 col-md-6 mb-3">
+                        <div class="card shadow-sm h-100 yd-card-hover border-left-warning">
+                            <div class="card-body d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <span class="badge badge-yd font-weight-bold">
+                                            {{ GROUP_TYPE_LABELS.get(g.groupType, g.groupType) }}
+                                        </span>
+                                        <button type="button" class="btn btn-link p-0 border-0" onclick="toggleFavorite({{ g.groupNo }}, this)" title="즐겨찾기 토글">
+                                            <i class="{% if g.isFavorite == 'Y' %}fas text-warning{% else %}far text-muted{% endif %} fa-star"></i>
+                                        </button>
+                                    </div>
+                                    <h5 class="font-weight-bold text-dark mb-1">
+                                        <a href="/group/{{ g.groupNo }}" class="text-dark text-decoration-none">{{ g.groupName }}</a>
+                                    </h5>
+                                    <div class="small text-muted mb-2">
+                                        <i class="fas fa-sitemap mr-1"></i>{{ ORG_TYPE_LABELS.get(g.orgType, '일반') }} &middot; {{ g.orgName if g.orgName else '독립 모임' }}
+                                    </div>
+                                    <p class="small text-gray-600 mb-3" style="min-height: 36px;">
+                                        {{ g.groupDesc if g.groupDesc else '모임 소개가 등록되지 않았습니다.' }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center small text-muted mb-2 pt-2 border-top">
+                                        <span>내 직책: <strong class="text-primary">{{ g.roleTitle }}</strong></span>
+                                        <span>회원 <strong>{{ g.memberCount }}</strong>명 &middot; 글 <strong>{{ g.boardCount }}</strong></span>
+                                    </div>
+                                    <a href="/group/{{ g.groupNo }}" class="btn btn-sm btn-outline-dark btn-block font-weight-bold">
+                                        <i class="fas fa-address-book mr-1"></i>모임 주소록 · 소식 열기
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+
+                    {% if not my_groups %}
+                    <div class="col-12">
+                        <div class="card shadow-sm border-0 p-4 text-center">
+                            <p class="text-muted mb-2">아직 소속된 모임이 없습니다. 관심 있는 모임에 가입하거나 새 모임을 개설해 보세요!</p>
+                            <div>
+                                <a href="/groups" class="btn btn-yd btn-sm">모임 탐색 및 개설하기</a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- 2. 내 모임 최근 공지/일정 & 추천 모임 -->
+                <div class="row">
+                    <div class="col-lg-7 mb-4">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                                <h6 class="m-0 font-weight-bold text-gray-800">
+                                    <i class="fas fa-bullhorn text-warning mr-1"></i>내 모임 최근 공지 및 일정
+                                </h6>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="list-group list-group-flush">
+                                    {% for b in recent_boards %}
+                                    <a href="/group/{{ b.groupNo }}?tab=board" class="list-group-item list-group-item-action">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="badge {% if b.boardType == 'EVENT' %}badge-success{% else %}badge-primary{% endif %} mr-1">
+                                                {{ '일정' if b.boardType == 'EVENT' else '공지' }}
+                                            </span>
+                                            <small class="text-muted font-weight-bold">{{ b.groupName }}</small>
+                                        </div>
+                                        <div class="font-weight-bold text-dark">{{ b.title }}</div>
+                                        {% if b.eventDate or b.eventLocation %}
+                                        <small class="text-muted">
+                                            {% if b.eventDate %}<i class="far fa-calendar-alt mr-1"></i>{{ b.eventDate }}{% endif %}
+                                            {% if b.eventLocation %}&nbsp;|&nbsp;<i class="fas fa-map-marker-alt mr-1"></i>{{ b.eventLocation }}{% endif %}
+                                        </small>
+                                        {% endif %}
+                                    </a>
+                                    {% endfor %}
+                                    {% if not recent_boards %}
+                                    <div class="p-4 text-center text-muted small">등록된 최근 소식이 없습니다.</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5 mb-4">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                                <h6 class="m-0 font-weight-bold text-gray-800">
+                                    <i class="fas fa-compass text-info mr-1"></i>참여 가능한 모임 추천
+                                </h6>
+                                <a href="/groups" class="small">전체보기</a>
+                            </div>
+                            <div class="card-body">
+                                {% for eg in explore_groups %}
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <div>
+                                        <div class="font-weight-bold text-dark">{{ eg.groupName }}</div>
+                                        <small class="text-muted">{{ eg.orgName if eg.orgName else '일반' }} &middot; 회원 {{ eg.memberCount }}명</small>
+                                    </div>
+                                    <form method="post" action="/groups/join/{{ eg.groupNo }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-success font-weight-bold">가입</button>
+                                    </form>
+                                </div>
+                                {% endfor %}
+                                {% if not explore_groups %}
+                                <div class="text-center text-muted small py-4">
+                                    모든 공개 모임에 이미 참여 중입니다!
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'comm/script.html' %}
+<script>
+    async function toggleFavorite(groupNo, btn) {
+        const res = await fetch(`/mygroups/favorite/${groupNo}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+            const icon = btn.querySelector('i');
+            if (data.isFavorite === 'Y') {
+                icon.className = 'fas fa-star text-warning';
+            } else {
+                icon.className = 'far fa-star text-muted';
+            }
+        }
+    }
+</script>
+</body>
+</html>

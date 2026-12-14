@@ -1,0 +1,58 @@
+<nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow-sm">
+    <button id="sidebarToggleTop" class="btn btn-link d-md-none rounded-circle mr-3">
+        <i class="fa fa-bars text-dark"></i>
+    </button>
+
+    <div class="d-none d-sm-flex align-items-center">
+        <img src="/static/img/yellowdot-icon.svg" alt="Yellow Dot" style="width: 24px; height: 24px;" class="mr-2">
+        <span class="font-weight-bold text-gray-800 small">내 모든 모임을 하나로 연결하는 멀티 커뮤니티</span>
+    </div>
+
+    <ul class="navbar-nav ml-auto align-items-center">
+        <!-- 빠른 모임 전환 드롭다운 -->
+        {% if my_groups %}
+        <li class="nav-item dropdown no-arrow mr-2">
+            <a class="nav-link dropdown-toggle" href="#" id="quickGroupSwitch" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                <span class="badge badge-yd px-2 py-1 font-weight-bold">
+                    <i class="fas fa-exchange-alt mr-1"></i>모임 빠른 전환 ({{ my_groups|length }})
+                </span>
+            </a>
+            <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="quickGroupSwitch">
+                <h6 class="dropdown-header">내 소속 모임 목록</h6>
+                {% for mg in my_groups %}
+                <a class="dropdown-item d-flex justify-content-between align-items-center" href="/group/{{ mg.groupNo }}">
+                    <span>
+                        {% if mg.isFavorite == 'Y' %}<i class="fas fa-star text-warning mr-1"></i>{% endif %}
+                        {{ mg.groupName }}
+                    </span>
+                    <span class="badge badge-light border ml-2 small">{{ mg.roleTitle }}</span>
+                </a>
+                {% endfor %}
+                <div class="dropdown-divider"></div>
+                <a class="dropdown-item text-center small text-primary font-weight-bold" href="/dashboard">내 모임 허브 전체보기</a>
+            </div>
+        </li>
+        {% endif %}
+
+        <div class="topbar-divider d-none d-sm-block"></div>
+
+        <li class="nav-item dropdown no-arrow">
+            <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                <span class="mr-2 text-gray-800 font-weight-bold small">{{ user_Name }} 님</span>
+                <img class="img-profile rounded-circle" src="/static/img/yellowdot-icon.svg" style="width: 30px; height: 30px;">
+            </a>
+            <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="userDropdown">
+                <a class="dropdown-item" href="/profile">
+                    <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>내 프로필
+                </a>
+                <a class="dropdown-item" href="/dashboard">
+                    <i class="fas fa-th-large fa-sm fa-fw mr-2 text-gray-400"></i>내 모임 허브
+                </a>
+                <div class="dropdown-divider"></div>
+                <a class="dropdown-item text-danger" href="/logout">
+                    <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2"></i>로그아웃
+                </a>
+            </div>
+        </li>
+    </ul>
+</nav>

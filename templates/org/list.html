@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800 font-weight-bold">
+                            <i class="fas fa-sitemap text-warning mr-2"></i>조직 구조 관리 (주소 · 학교 · 단체)
+                        </h1>
+                        <p class="text-muted small mb-0">지역(주소), 학교(동문), 직장/기타 조직을 계층형으로 구성하여 모임들을 체계적으로 분류합니다.</p>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <!-- 좌측: 새 조직 등록 -->
+                    <div class="col-lg-4 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header py-3 bg-white">
+                                <h6 class="m-0 font-weight-bold text-gray-800">새 조직 / 카테고리 추가</h6>
+                            </div>
+                            <div class="card-body">
+                                <form method="post" action="/orgs/add">
+                                    <div class="form-group">
+                                        <label class="small font-weight-bold">조직 유형 *</label>
+                                        <select name="orgType" class="form-control form-control-sm">
+                                            {% for k, v in ORG_TYPE_LABELS.items() %}
+                                            <option value="{{ k }}">{{ v }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="small font-weight-bold">상위 조직 (계층 구조 선택)</label>
+                                        <select name="parentOrgNo" class="form-control form-control-sm">
+                                            <option value="">최상위 조직</option>
+                                            {% for pc in parent_candidates %}
+                                            <option value="{{ pc.orgNo }}">[{{ ORG_TYPE_LABELS.get(pc.orgType, pc.orgType) }}] {{ pc.orgName }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="small font-weight-bold">조직명 *</label>
+                                        <input type="text" name="orgName" class="form-control form-control-sm" placeholder="예: 서울시 강남구, OO대학교" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="small font-weight-bold">설명</label>
+                                        <input type="text" name="orgDesc" class="form-control form-control-sm" placeholder="간단한 설명">
+                                    </div>
+                                    <button type="submit" class="btn btn-yd btn-sm btn-block">조직 추가</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 우측: 조직 목록 -->
+                    <div class="col-lg-8 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                                <h6 class="m-0 font-weight-bold text-gray-800">등록된 조직 목록 ({{ orgs|length }})</h6>
+                                <form method="get" action="/orgs" class="form-inline">
+                                    <select name="orgType" class="form-control form-control-sm" onchange="this.form.submit()">
+                                        <option value="">전체 유형</option>
+                                        {% for k, v in ORG_TYPE_LABELS.items() %}
+                                        <option value="{{ k }}" {% if filter_orgType == k %}selected{% endif %}>{{ v }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </form>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-hover mb-0 text-center">
+                                        <thead class="thead-light small">
+                                            <tr>
+                                                <th>유형</th>
+                                                <th>상위 조직</th>
+                                                <th>조직명</th>
+                                                <th>설명</th>
+                                                <th>소속 모임 수</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for o in orgs %}
+                                            <tr>
+                                                <td><span class="badge badge-yd">{{ ORG_TYPE_LABELS.get(o.orgType, o.orgType) }}</span></td>
+                                                <td class="small text-muted">{{ o.parentName if o.parentName else '-' }}</td>
+                                                <td class="font-weight-bold text-dark">{{ o.orgName }}</td>
+                                                <td class="small text-muted">{{ o.orgDesc if o.orgDesc else '-' }}</td>
+                                                <td>
+                                                    <a href="/groups?orgType={{ o.orgType }}" class="badge badge-primary px-2 py-1">{{ o.groupCount }}개 모임</a>
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'comm/script.html' %}
+</body>
+</html>

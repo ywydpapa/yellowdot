@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include 'comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include 'comm/topbar.html' %}
+            <div class="container-fluid">
+
+                <!-- 모임 헤더 배너 -->
+                <div class="card shadow-sm mb-4 border-left-warning">
+                    <div class="card-body d-flex flex-wrap justify-content-between align-items-center">
+                        <div>
+                            <div class="mb-1">
+                                <span class="badge badge-yd mr-1">{{ GROUP_TYPE_LABELS.get(group.groupType, group.groupType) }}</span>
+                                <span class="small text-muted font-weight-bold">
+                                    <i class="fas fa-sitemap mr-1"></i>
+                                    {% if group.parentOrgName %}{{ group.parentOrgName }} &gt; {% endif %}
+                                    {{ group.orgName if group.orgName else '독립 모임' }}
+                                </span>
+                            </div>
+                            <h1 class="h3 font-weight-bold text-gray-900 mb-1">{{ group.groupName }}</h1>
+                            <p class="small text-muted mb-0">{{ group.groupDesc if group.groupDesc else '모임 소개가 없습니다.' }}</p>
+                        </div>
+                        <div class="mt-3 mt-md-0">
+                            {% if my_membership %}
+                            <span class="badge badge-light border px-2 py-2 mr-1">내 직책: <strong class="text-primary">{{ my_membership.roleTitle }}</strong></span>
+                            <form method="post" action="/groups/leave/{{ group.groupNo }}" class="d-inline" onsubmit="return confirm('이 모임에서 탈퇴하시겠습니까?');">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">탈퇴</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="/groups/join/{{ group.groupNo }}" class="d-inline">
+                                <button type="submit" class="btn btn-yd btn-sm">이 모임 가입하기</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 탭 네비게이션 -->
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <a class="nav-link font-weight-bold {% if active_tab != 'board' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=members">
+                            <i class="fas fa-address-book mr-1"></i>회원 주소록 ({{ members|length }})
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link font-weight-bold {% if active_tab == 'board' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=board">
+                            <i class="fas fa-bullhorn mr-1"></i>공지 및 일정 ({{ boards|length }})
+                        </a>
+                    </li>
+                </ul>
+
+                {% if active_tab != 'board' %}
+                <!-- TAB 1: 회원 주소록 -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex flex-wrap justify-content-between align-items-center">
+                        <form method="get" action="/group/{{ group.groupNo }}" class="form-inline">
+                            <input type="text" name="q" value="{{ filter_q }}" class="form-control form-control-sm mr-2" placeholder="이름, 전화번호, 회사, 직책...">
+                            <button type="submit" class="btn btn-dark btn-sm">검색</button>
+                        </form>
+                        {% if my_membership and my_membership.groupRole in ['ADMIN', 'STAFF'] %}
+                        <button type="button" class="btn btn-yd btn-sm mt-2 mt-sm-0" data-toggle="modal" data-target="#addMemberModal">
+                            <i class="fas fa-user-plus mr-1"></i>회원 초대 / 추가
+                        </button>
+                        {% endif %}
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 text-center">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>성명</th>
+                                        <th>모임 직책</th>
+                                        <th>연락처</th>
+                                        <th>소속 / 직업</th>
+                                        <th>생일 (양/음)</th>
+                                        <th>주소</th>
+                                        {% if my_membership and my_membership.groupRole == 'ADMIN' %}
+                                        <th>관리</th>
+                                        {% endif %}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in members %}
+                                    <tr>
+                                        <td class="font-weight-bold text-dark">
+                                            {% if m.photoPath %}
+                                            <a href="{{ m.photoPath }}" target="_blank" class="mr-1">
+                                                <img src="{{ m.photoPath }}" alt="{{ m.memberName }}" class="rounded-circle border" style="width: 26px; height: 26px; object-fit: cover;">
+                                            </a>
+                                            {% endif %}
+                                            {{ m.memberName }}
+                                            {% if m.memberMF == 'F' %}
+                                            <span class="badge badge-success py-0 px-1" style="font-size: 0.7rem;">여</span>
+                                            {% endif %}
+                                            {% if m.cardPath %}
+                                            <a href="{{ m.cardPath }}" target="_blank" class="badge badge-info py-0 px-1 ml-1" style="font-size: 0.7rem;">명함</a>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="badge {% if m.groupRole == 'ADMIN' %}badge-warning text-dark{% elif m.groupRole == 'STAFF' %}badge-info{% else %}badge-light border{% endif %}">
+                                                {{ m.roleTitle }}
+                                            </span>
+                                        </td>
+                                        <td>{{ m.phone if m.phone else '-' }}</td>
+                                        <td class="small">{{ m.companyName if m.companyName else '-' }} {% if m.jobTitle %}({{ m.jobTitle }}){% endif %}</td>
+                                        <td class="small">
+                                            {% if m.birthDate %}
+                                            {{ m.birthDate }} <span class="text-muted">({{ '음' if m.birthType == 'L' else '양' }})</span>
+                                            {% else %}-{% endif %}
+                                        </td>
+                                        <td class="small text-muted">{{ m.address if m.address else '-' }}</td>
+                                        {% if my_membership and my_membership.groupRole == 'ADMIN' %}
+                                        <td>
+                                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small"
+                                                    onclick="openRoleModal({{ m.gmId }}, '{{ m.memberName }}', '{{ m.groupRole }}', '{{ m.roleTitle }}')">
+                                                직책변경
+                                            </button>
+                                        </td>
+                                        {% endif %}
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <!-- TAB 2: 공지 및 일정 -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">모임 공지 및 일정 목록</h6>
+                        {% if my_membership %}
+                        <button type="button" class="btn btn-yd btn-sm" data-toggle="modal" data-target="#addBoardModal">
+                            <i class="fas fa-pen mr-1"></i>새 글 / 일정 등록
+                        </button>
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        {% for b in boards %}
+                        <div class="border rounded p-3 mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <div>
+                                    <span class="badge {% if b.boardType == 'EVENT' %}badge-success{% else %}badge-primary{% endif %} mr-1">
+                                        {{ '일정' if b.boardType == 'EVENT' else '공지' }}
+                                    </span>
+                                    <strong class="text-dark">{{ b.title }}</strong>
+                                </div>
+                                <small class="text-muted">{{ b.authorName if b.authorName else '' }}</small>
+                            </div>
+                            {% if b.eventDate or b.eventLocation %}
+                            <div class="small text-info font-weight-bold mb-2">
+                                {% if b.eventDate %}<i class="far fa-calendar-alt mr-1"></i>{{ b.eventDate }}{% endif %}
+                                {% if b.eventLocation %}&nbsp;|&nbsp;<i class="fas fa-map-marker-alt mr-1"></i>{{ b.eventLocation }}{% endif %}
+                            </div>
+                            {% endif %}
+                            <p class="small text-gray-700 mb-0" style="white-space: pre-line;">{{ b.content }}</p>
+                        </div>
+                        {% endfor %}
+                        {% if not boards %}
+                        <div class="text-center py-4 text-muted small">등록된 공지나 일정이 없습니다.</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 회원 추가 모달 -->
+<div class="modal fade" id="addMemberModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/member/add">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">모임에 회원 추가</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">회원 선택 *</label>
+                        <select name="memberNo" class="form-control form-control-sm" required>
+                            {% for im in invitable_members %}
+                            <option value="{{ im.memberNo }}">{{ im.memberName }} ({{ im.phone }} / {{ im.companyName if im.companyName else '소속없음' }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">권한</label>
+                            <select name="groupRole" class="form-control form-control-sm">
+                                <option value="MEMBER">일반회원</option>
+                                <option value="STAFF">운영진(총무)</option>
+                                <option value="ADMIN">관리자(회장)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">직책명</label>
+                            <input type="text" name="roleTitle" class="form-control form-control-sm" value="정회원">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-yd btn-sm">추가하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 직책 변경 모달 -->
+<div class="modal fade" id="roleModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/member/role">
+                <input type="hidden" name="gmId" id="roleGmId">
+                <div class="modal-header">
+                    <h6 class="modal-title font-weight-bold"><span id="roleMemberName"></span> 직책 변경</h6>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">모임 권한</label>
+                        <select name="groupRole" id="roleGroupRole" class="form-control form-control-sm">
+                            <option value="MEMBER">일반회원</option>
+                            <option value="STAFF">운영진</option>
+                            <option value="ADMIN">관리자</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">직책명</label>
+                        <input type="text" name="roleTitle" id="roleTitleInput" class="form-control form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-yd btn-sm btn-block">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 공지/일정 등록 모달 -->
+<div class="modal fade" id="addBoardModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/board/add">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">공지 / 일정 등록</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="small font-weight-bold">구분</label>
+                        <select name="boardType" class="form-control form-control-sm">
+                            <option value="NOTICE">공지사항</option>
+                            <option value="EVENT">모임 일정</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">제목 *</label>
+                        <input type="text" name="title" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">일시 (선택)</label>
+                            <input type="text" name="eventDate" class="form-control form-control-sm" placeholder="예: 2026-12-25 18:00">
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">장소 (선택)</label>
+                            <input type="text" name="eventLocation" class="form-control form-control-sm" placeholder="예: 해운대 센텀호텔">
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">내용</label>
+                        <textarea name="content" class="form-control form-control-sm" rows="4"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-yd btn-sm">등록하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% include 'comm/script.html' %}
+<script>
+    function openRoleModal(gmId, name, groupRole, roleTitle) {
+        document.getElementById('roleGmId').value = gmId;
+        document.getElementById('roleMemberName').textContent = name;
+        document.getElementById('roleGroupRole').value = groupRole;
+        document.getElementById('roleTitleInput').value = roleTitle;
+        $('#roleModal').modal('show');
+    }
+</script>
+</body>
+</html>

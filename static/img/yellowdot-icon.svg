@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- 계란 노른자 입체 그라데이션 -->
+    <radialGradient id="yolkGrad" cx="38%" cy="34%" r="65%" fx="34%" fy="30%">
+      <stop offset="0%" stop-color="#FFE57F"/>
+      <stop offset="35%" stop-color="#FFC400"/>
+      <stop offset="78%" stop-color="#FFA000"/>
+      <stop offset="100%" stop-color="#FF6F00"/>
+    </radialGradient>
+    <!-- 부드러운 흰자 외곽 그림자 -->
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <!-- 외곽 원형 배경 (부드러운 흰자/아이보리) -->
+  <circle cx="64" cy="64" r="58" fill="#FFFDF5" stroke="#F3E5AB" stroke-width="3" filter="url(#softShadow)"/>
+  <!-- 중앙 계란 노른자 원형 -->
+  <circle cx="64" cy="64" r="39" fill="url(#yolkGrad)"/>
+  <!-- 노른자 상단 은은한 윤기(하이라이트) -->
+  <ellipse cx="49" cy="46" rx="11" ry="6.5" transform="rotate(-32 49 46)" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="42" cy="56" r="3" fill="#FFFFFF" opacity="0.4"/>
+</svg>
