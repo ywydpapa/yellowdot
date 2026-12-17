@@ -457,6 +457,14 @@ async def logout(request: Request):
     return RedirectResponse(url="/", status_code=303)
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+async def privacy_page(request: Request):
+    return templates.TemplateResponse("legal/privacy.html", {
+        "request": request,
+        "user_No": request.session.get("user_No"),
+    })
+
+
 @app.get("/register", response_class=HTMLResponse)
 async def register_page(request: Request):
     return templates.TemplateResponse("login/register.html", {"request": request, "error": None})
