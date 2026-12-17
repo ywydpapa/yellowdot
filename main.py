@@ -1,6 +1,7 @@
 import hmac
 import io
 import os
+import re
 import uuid
 import hashlib
 from typing import Optional
@@ -117,6 +118,48 @@ async def resolve_member_images(
         new_card = uploaded_card
 
     return new_photo, new_card
+
+
+async def save_group_doc_file(upload: Optional[UploadFile], group_no: int):
+    """모임 회칙/문서 첨부파일 검증 후 저장하고 (정적 URL 경로, 원본 파일명) 반환."""
+    if not upload or not upload.filename:
+        return None, None
+    orig_name = os.path.basename(upload.filename)
+    ext = os.path.splitext(orig_name)[1].lower()
+    if ext not in ALLOWED_DOC_EXTS:
+        raise HTTPException(status_code=400, detail="지원하지 않는 문서 파일 형식입니다.")
+    data = await upload.read()
+    if not data:
+        return None, None
+    if len(data) > MAX_DOC_BYTES:
+        raise HTTPException(status_code=400, detail="첨부파일 크기는 20MB 이하만 업로드할 수 있습니다.")
+
+    os.makedirs(DOC_UPLOAD_DIR, exist_ok=True)
+    fname = f"doc_{group_no}_{uuid.uuid4().hex[:8]}{ext}"
+    fpath = os.path.join(DOC_UPLOAD_DIR, fname)
+    with open(fpath, "wb") as f:
+        f.write(data)
+    return f"/static/uploads/docs/{fname}", orig_name
+
+
+def delete_group_doc_file(rel_path: Optional[str]):
+    """기존에 저장된 문서 첨부파일 삭제."""
+    if not rel_path or not rel_path.startswith("/static/uploads/docs/"):
+        return
+    fname = os.path.basename(rel_path)
+    fpath = os.path.join(DOC_UPLOAD_DIR, fname)
+    if os.path.isfile(fpath):
+        try:
+            os.remove(fpath)
+        except OSError:
+            pass
+
+
+def sanitize_doc_html(html_text: str) -> str:
+    """문서 HTML 본문에서 script/iframe 및 inline event handler 제거."""
+    cleaned = re.sub(r"(?is)<\s*(script|iframe|object|embed)[^>]*>.*?<\s*/\s*\1\s*>", "", html_text)
+    cleaned = re.sub(r"(?is)\s+on\w+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", cleaned)
+    return cleaned
 
 
 def require_admin(request: Request):
@@ -312,9 +355,17 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEMBER_UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads", "members")
+DOC_UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads", "docs")
 os.makedirs(MEMBER_UPLOAD_DIR, exist_ok=True)
+os.makedirs(DOC_UPLOAD_DIR, exist_ok=True)
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+ALLOWED_DOC_EXTS = {
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".hwp", ".hwpx", ".txt", ".md", ".csv", ".zip",
+    ".jpg", ".jpeg", ".png", ".gif", ".webp"
+}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_DOC_BYTES = 20 * 1024 * 1024
 
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
@@ -759,6 +810,18 @@ async def group_detail(request: Request, groupNo: int, q: str = "", tab: str = "
                 fee_summary["total_expense"] += amt
         fee_summary["balance"] = fee_summary["total_income"] - fee_summary["total_expense"]
 
+    # 모임별 회칙 및 기타 문서 조회
+    d_res = await db.execute(text("""
+        SELECT d.docNo, d.groupNo, d.docType, d.docTypeName, d.title, d.contentType, d.content, d.filePath, d.fileName,
+               d.authorNo, d.regDate, d.modDate, m.memberName AS authorName
+        FROM ydGroupDoc d
+        LEFT JOIN ydMember m ON d.authorNo = m.memberNo
+        WHERE d.groupNo = :groupNo AND COALESCE(d.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY CASE d.docType WHEN 'RULE' THEN 0 WHEN 'MINUTES' THEN 1 ELSE 2 END,
+                 d.docNo DESC
+    """), {"groupNo": groupNo})
+    docs = [dict(r._mapping) for r in d_res.fetchall()]
+
     # 모임에 아직 없는 전체 회원 목록 (초대용)
     inv_res = await db.execute(text("""
         SELECT memberNo, memberName, phone, companyName
@@ -778,6 +841,7 @@ async def group_detail(request: Request, groupNo: int, q: str = "", tab: str = "
         "my_membership": my_membership,
         "can_manage_fee": can_manage,
         "boards": boards,
+        "docs": docs,
         "fees": fees,
         "fee_summary": fee_summary,
         "invitable_members": invitable_members,
@@ -1044,6 +1108,146 @@ async def delete_group_fee(
     """), {"feeNo": feeNo, "groupNo": groupNo})
     await db.commit()
     return RedirectResponse(url=f"/group/{groupNo}?tab=fee", status_code=303)
+
+
+@app.post("/group/{groupNo}/doc/add")
+async def add_group_doc(
+    request: Request,
+    groupNo: int,
+    docType: str = Form("RULE"),
+    docTypeName: str = Form(""),
+    title: str = Form(...),
+    contentType: str = Form("TEXT"),
+    content: str = Form(""),
+    docFile: Optional[UploadFile] = File(None),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    my_role = await get_member_group_role(db, groupNo, user_no)
+    if not my_role and request.session.get("user_Role") != "ADMIN":
+        raise HTTPException(status_code=403, detail="모임 회원만 문서를 등록할 수 있습니다.")
+
+    d_type = docType if docType in ("RULE", "MINUTES", "ETC") else "RULE"
+    d_type_name = (docTypeName.strip()[:50] or None) if d_type == "ETC" else None
+    c_type = "HTML" if contentType == "HTML" else "TEXT"
+    clean_content = sanitize_doc_html(content.strip()) if c_type == "HTML" else content.strip()
+    file_path, file_name = await save_group_doc_file(docFile, groupNo)
+    await db.execute(text("""
+        INSERT INTO ydGroupDoc (groupNo, docType, docTypeName, title, contentType, content, filePath, fileName, authorNo)
+        VALUES (:groupNo, :docType, :docTypeName, :title, :contentType, :content, :filePath, :fileName, :authorNo)
+    """), {
+        "groupNo": groupNo,
+        "docType": d_type,
+        "docTypeName": d_type_name,
+        "title": title.strip(),
+        "contentType": c_type,
+        "content": clean_content,
+        "filePath": file_path,
+        "fileName": file_name,
+        "authorNo": user_no
+    })
+    await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=docs", status_code=303)
+
+
+@app.post("/group/{groupNo}/doc/update")
+async def update_group_doc(
+    request: Request,
+    groupNo: int,
+    docNo: int = Form(...),
+    docType: str = Form("RULE"),
+    docTypeName: str = Form(""),
+    title: str = Form(...),
+    contentType: str = Form("TEXT"),
+    content: str = Form(""),
+    removeFile: str = Form(""),
+    docFile: Optional[UploadFile] = File(None),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    res = await db.execute(text("""
+        SELECT authorNo, filePath, fileName FROM ydGroupDoc
+        WHERE docNo = :docNo AND groupNo = :groupNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"docNo": docNo, "groupNo": groupNo})
+    row = res.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+    row_map = row._mapping
+    my_role = await get_member_group_role(db, groupNo, user_no)
+    if row_map["authorNo"] != user_no and not can_manage_group(request, my_role):
+        raise HTTPException(status_code=403, detail="문서를 수정할 권한이 없습니다.")
+
+    new_path = row_map["filePath"]
+    new_name = row_map["fileName"]
+    if removeFile == "1" and new_path:
+        delete_group_doc_file(new_path)
+        new_path = None
+        new_name = None
+
+    uploaded_path, uploaded_name = await save_group_doc_file(docFile, groupNo)
+    if uploaded_path:
+        if new_path and new_path != uploaded_path:
+            delete_group_doc_file(new_path)
+        new_path = uploaded_path
+        new_name = uploaded_name
+
+    d_type = docType if docType in ("RULE", "MINUTES", "ETC") else "RULE"
+    d_type_name = (docTypeName.strip()[:50] or None) if d_type == "ETC" else None
+    c_type = "HTML" if contentType == "HTML" else "TEXT"
+    clean_content = sanitize_doc_html(content.strip()) if c_type == "HTML" else content.strip()
+    await db.execute(text("""
+        UPDATE ydGroupDoc
+        SET docType = :docType, docTypeName = :docTypeName, title = :title, contentType = :contentType, content = :content,
+            filePath = :filePath, fileName = :fileName, modDate = CURRENT_TIMESTAMP
+        WHERE docNo = :docNo AND groupNo = :groupNo
+    """), {
+        "docType": d_type,
+        "docTypeName": d_type_name,
+        "title": title.strip(),
+        "contentType": c_type,
+        "content": clean_content,
+        "filePath": new_path,
+        "fileName": new_name,
+        "docNo": docNo,
+        "groupNo": groupNo
+    })
+    await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=docs", status_code=303)
+
+
+@app.post("/group/{groupNo}/doc/delete")
+async def delete_group_doc(
+    request: Request,
+    groupNo: int,
+    docNo: int = Form(...),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    res = await db.execute(text("""
+        SELECT authorNo FROM ydGroupDoc
+        WHERE docNo = :docNo AND groupNo = :groupNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"docNo": docNo, "groupNo": groupNo})
+    row = res.fetchone()
+    if row:
+        my_role = await get_member_group_role(db, groupNo, user_no)
+        if row._mapping["authorNo"] != user_no and not can_manage_group(request, my_role):
+            raise HTTPException(status_code=403, detail="문서를 삭제할 권한이 없습니다.")
+        await db.execute(text("""
+            UPDATE ydGroupDoc SET attrib = 'XXX0000000', modDate = CURRENT_TIMESTAMP
+            WHERE docNo = :docNo AND groupNo = :groupNo
+        """), {"docNo": docNo, "groupNo": groupNo})
+        await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=docs", status_code=303)
 
 
 @app.get("/orgs", response_class=HTMLResponse)

@@ -166,6 +166,41 @@ async def init_database(db):
             attrib VARCHAR(20) DEFAULT '1000010000'
         )
     """))
+
+    # 9. 모임별 회칙 및 기타 문서 테이블
+    await db.execute(text(f"""
+        CREATE TABLE IF NOT EXISTS ydGroupDoc (
+            docNo {pk_auto},
+            groupNo INT NOT NULL,
+            docType VARCHAR(20) NOT NULL DEFAULT 'RULE',
+            docTypeName VARCHAR(50) NULL,
+            title VARCHAR(200) NOT NULL,
+            contentType VARCHAR(10) NOT NULL DEFAULT 'TEXT',
+            content TEXT NULL,
+            filePath VARCHAR(255) NULL,
+            fileName VARCHAR(255) NULL,
+            authorNo INT NULL,
+            regDate {dt_default},
+            modDate DATETIME NULL,
+            attrib VARCHAR(20) DEFAULT '1000010000'
+        )
+    """))
+
+    # 기존 ydGroupDoc 테이블에 contentType 컬럼이 없으면 추가
+    if IS_SQLITE:
+        doc_col_res = await db.execute(text("PRAGMA table_info(ydGroupDoc)"))
+        doc_cols = {r[1] for r in doc_col_res.fetchall()}
+    else:
+        doc_col_res = await db.execute(text("""
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ydGroupDoc'
+        """))
+        doc_cols = {r[0] for r in doc_col_res.fetchall()}
+    if "contentType" not in doc_cols:
+        await db.execute(text("ALTER TABLE ydGroupDoc ADD COLUMN contentType VARCHAR(10) NOT NULL DEFAULT 'TEXT'"))
+    if "docTypeName" not in doc_cols:
+        await db.execute(text("ALTER TABLE ydGroupDoc ADD COLUMN docTypeName VARCHAR(50) NULL"))
     await db.commit()
 
     # 초기 시드 데이터 확인

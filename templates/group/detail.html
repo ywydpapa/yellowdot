@@ -44,13 +44,18 @@
                 <!-- 탭 네비게이션 -->
                 <ul class="nav nav-tabs mb-3">
                     <li class="nav-item">
-                        <a class="nav-link font-weight-bold {% if active_tab not in ['board', 'fee'] %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=members">
+                        <a class="nav-link font-weight-bold {% if active_tab not in ['board', 'docs', 'fee'] %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=members">
                             <i class="fas fa-address-book mr-1"></i>회원 주소록 ({{ members|length }})
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link font-weight-bold {% if active_tab == 'board' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=board">
                             <i class="fas fa-bullhorn mr-1"></i>공지 및 일정 ({{ boards|length }})
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link font-weight-bold {% if active_tab == 'docs' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=docs">
+                            <i class="fas fa-file-alt mr-1"></i>회칙 및 문서 ({{ docs|length }})
                         </a>
                     </li>
                     {% if can_manage_fee %}
@@ -62,7 +67,7 @@
                     {% endif %}
                 </ul>
 
-                {% if active_tab not in ['board', 'fee'] %}
+                {% if active_tab not in ['board', 'docs', 'fee'] %}
                 <!-- TAB 1: 회원 주소록 -->
                 <div class="card shadow-sm mb-4">
                     <div class="card-header py-3 bg-white d-flex flex-wrap justify-content-between align-items-center">
@@ -265,6 +270,72 @@
                     </div>
                 </div>
 
+                {% elif active_tab == 'docs' %}
+                <!-- TAB 3: 회칙 및 문서 -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">모임 회칙 및 문서 자료실</h6>
+                        {% if my_membership or user_Role == 'ADMIN' %}
+                        <button type="button" class="btn btn-yd btn-sm" data-toggle="modal" data-target="#addDocModal">
+                            <i class="fas fa-file-upload mr-1"></i>회칙 / 문서 등록
+                        </button>
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        {% for d in docs %}
+                        <div class="border rounded p-3 mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div>
+                                    {% if d.docType == 'RULE' %}
+                                    <span class="badge badge-warning text-dark mr-1">회칙 / 정관</span>
+                                    {% elif d.docType == 'MINUTES' %}
+                                    <span class="badge badge-info mr-1">회의록</span>
+                                    {% else %}
+                                    <span class="badge badge-secondary mr-1">{{ d.docTypeName if d.docTypeName else '기타 문서' }}</span>
+                                    {% endif %}
+                                    <strong class="text-dark">{{ d.title }}</strong>
+                                </div>
+                                <div class="d-flex align-items-center">
+                                    <small class="text-muted mr-2">{{ d.authorName if d.authorName else '' }} &middot; {{ d.regDate }}</small>
+                                    {% if d.authorNo == user_No or can_manage_fee %}
+                                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small mr-1 edit-doc-btn"
+                                        data-docno="{{ d.docNo }}"
+                                        data-doctype="{{ d.docType }}"
+                                        data-doctypename="{{ d.docTypeName or '' }}"
+                                        data-title="{{ d.title }}"
+                                        data-contenttype="{{ d.contentType or 'TEXT' }}"
+                                        data-filepath="{{ d.filePath or '' }}"
+                                        data-filename="{{ d.fileName or '' }}">수정</button>
+                                    <form method="post" action="/group/{{ group.groupNo }}/doc/delete" class="d-inline" onsubmit="return confirm('이 문서를 삭제하시겠습니까?');">
+                                        <input type="hidden" name="docNo" value="{{ d.docNo }}">
+                                        <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">삭제</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <textarea class="d-none" id="docRawContent{{ d.docNo }}">{{ d.content or '' }}</textarea>
+                            {% if d.content %}
+                                {% if d.contentType == 'HTML' %}
+                                <div class="small text-gray-800 mb-2 border-top pt-2">{{ d.content | safe }}</div>
+                                {% else %}
+                                <p class="small text-gray-700 mb-2" style="white-space: pre-line;">{{ d.content }}</p>
+                                {% endif %}
+                            {% endif %}
+                            {% if d.filePath %}
+                            <div class="mt-2">
+                                <a href="{{ d.filePath }}" download="{{ d.fileName }}" target="_blank" class="btn btn-xs btn-outline-primary py-1 px-2 small">
+                                    <i class="fas fa-paperclip mr-1"></i>{{ d.fileName if d.fileName else '첨부파일 다운로드' }}
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        {% if not docs %}
+                        <div class="text-center py-4 text-muted small">등록된 회칙이나 문서가 없습니다.</div>
+                        {% endif %}
+                    </div>
+                </div>
+
                 {% elif active_tab == 'fee' and can_manage_fee %}
                 <!-- TAB 3: 회비 관리 (권한자 전용) -->
                 <div class="row mb-3">
@@ -377,6 +448,117 @@
     </div>
 </div>
 
+<!-- 회칙 / 문서 등록 모달 -->
+<div class="modal fade" id="addDocModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/doc/add" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">회칙 / 문서 등록</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">문서 구분</label>
+                            <select name="docType" id="addDocType" class="form-control form-control-sm" onchange="toggleDocTypeName('#addDocType', '#addDocTypeNameGroup')">
+                                <option value="RULE">회칙 / 정관</option>
+                                <option value="MINUTES">회의록</option>
+                                <option value="ETC">기타 문서 (직접 입력)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">작성 형식</label>
+                            <select name="contentType" class="form-control form-control-sm">
+                                <option value="TEXT">일반 텍스트 (TEXT)</option>
+                                <option value="HTML">HTML 내용 (HTML)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group d-none" id="addDocTypeNameGroup">
+                        <label class="small font-weight-bold">기타 문서명 (구분명 직접 입력)</label>
+                        <input type="text" name="docTypeName" class="form-control form-control-sm" placeholder="예: 결산보고서, 협약서, 안내문">
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">제목 *</label>
+                        <input type="text" name="title" class="form-control form-control-sm" placeholder="예: 2026년 모임 회칙 전문" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">내용 (일반 텍스트 또는 HTML 태그 입력)</label>
+                        <textarea name="content" rows="6" class="form-control form-control-sm" placeholder="회칙 조항이나 HTML 내용을 입력하세요."></textarea>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">첨부파일 (PDF, 한글, 오피스, 이미지 등 최대 20MB)</label>
+                        <input type="file" name="docFile" class="form-control-file form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 회칙 / 문서 수정 모달 -->
+<div class="modal fade" id="editDocModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/doc/update" enctype="multipart/form-data">
+                <input type="hidden" name="docNo" id="editDocNo">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">회칙 / 문서 수정</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">문서 구분</label>
+                            <select name="docType" id="editDocType" class="form-control form-control-sm" onchange="toggleDocTypeName('#editDocType', '#editDocTypeNameGroup')">
+                                <option value="RULE">회칙 / 정관</option>
+                                <option value="MINUTES">회의록</option>
+                                <option value="ETC">기타 문서 (직접 입력)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">작성 형식</label>
+                            <select name="contentType" id="editDocContentType" class="form-control form-control-sm">
+                                <option value="TEXT">일반 텍스트 (TEXT)</option>
+                                <option value="HTML">HTML 내용 (HTML)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group d-none" id="editDocTypeNameGroup">
+                        <label class="small font-weight-bold">기타 문서명 (구분명 직접 입력)</label>
+                        <input type="text" name="docTypeName" id="editDocTypeName" class="form-control form-control-sm" placeholder="예: 결산보고서, 협약서, 안내문">
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">제목 *</label>
+                        <input type="text" name="title" id="editDocTitle" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">내용 (일반 텍스트 또는 HTML 태그 입력)</label>
+                        <textarea name="content" id="editDocContent" rows="6" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">첨부파일 교체 / 추가</label>
+                        <div id="editDocFilePreview" class="mb-1 d-none">
+                            <a id="editDocFileLink" href="#" target="_blank" class="small mr-2"></a>
+                            <label class="small text-danger mb-0"><input type="checkbox" name="removeFile" value="1" id="editDocRemoveFile"> 기존 첨부 삭제</label>
+                        </div>
+                        <input type="file" name="docFile" class="form-control-file form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- 회비 내역 등록 모달 -->
 {% if can_manage_fee %}
 <div class="modal fade" id="addFeeModal" tabindex="-1" role="dialog">
@@ -435,6 +617,64 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
                     <button type="submit" class="btn btn-yd btn-sm">등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 회칙 / 문서 수정 모달 -->
+<div class="modal fade" id="editDocModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/doc/update" enctype="multipart/form-data">
+                <input type="hidden" name="docNo" id="editDocNo">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">회칙 / 문서 수정</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">문서 구분</label>
+                            <select name="docType" id="editDocType" class="form-control form-control-sm" onchange="toggleDocTypeName('#editDocType', '#editDocTypeNameGroup')">
+                                <option value="RULE">회칙 / 정관</option>
+                                <option value="MINUTES">회의록</option>
+                                <option value="ETC">기타 문서 (직접 입력)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">작성 형식</label>
+                            <select name="contentType" id="editDocContentType" class="form-control form-control-sm">
+                                <option value="TEXT">일반 텍스트 (TEXT)</option>
+                                <option value="HTML">HTML 내용 (HTML)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group d-none" id="editDocTypeNameGroup">
+                        <label class="small font-weight-bold">기타 문서명 (구분명 직접 입력)</label>
+                        <input type="text" name="docTypeName" id="editDocTypeName" class="form-control form-control-sm" placeholder="예: 결산보고서, 협약서, 안내문">
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">제목 *</label>
+                        <input type="text" name="title" id="editDocTitle" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">내용 (일반 텍스트 또는 HTML 태그 입력)</label>
+                        <textarea name="content" id="editDocContent" rows="6" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">첨부파일 교체 / 추가</label>
+                        <div id="editDocFilePreview" class="mb-1 d-none">
+                            <a id="editDocFileLink" href="#" target="_blank" class="small mr-2"></a>
+                            <label class="small text-danger mb-0"><input type="checkbox" name="removeFile" value="1" id="editDocRemoveFile"> 기존 첨부 삭제</label>
+                        </div>
+                        <input type="file" name="docFile" class="form-control-file form-control-sm">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">저장</button>
                 </div>
             </form>
         </div>
@@ -568,6 +808,37 @@
         document.getElementById('roleTitleInput').value = roleTitle;
         $('#roleModal').modal('show');
     }
+
+    function toggleDocTypeName(selectSel, groupSel) {
+        if ($(selectSel).val() === 'ETC') {
+            $(groupSel).removeClass('d-none');
+        } else {
+            $(groupSel).addClass('d-none');
+        }
+    }
+
+    $(document).on('click', '.edit-doc-btn', function () {
+        const b = $(this);
+        const docNo = b.data('docno');
+        $('#editDocNo').val(docNo);
+        $('#editDocType').val(b.data('doctype'));
+        $('#editDocTypeName').val(b.data('doctypename') || '');
+        toggleDocTypeName('#editDocType', '#editDocTypeNameGroup');
+        $('#editDocTitle').val(b.data('title'));
+        $('#editDocContentType').val(b.data('contenttype') || 'TEXT');
+        $('#editDocContent').val($('#docRawContent' + docNo).val());
+        $('#editDocRemoveFile').prop('checked', false);
+
+        const fPath = b.data('filepath');
+        const fName = b.data('filename');
+        if (fPath) {
+            $('#editDocFileLink').attr('href', fPath).text(fName || '현재 첨부파일');
+            $('#editDocFilePreview').removeClass('d-none');
+        } else {
+            $('#editDocFilePreview').addClass('d-none');
+        }
+        $('#editDocModal').modal('show');
+    });
 </script>
 </body>
 </html>
