@@ -44,7 +44,7 @@
                 <!-- 탭 네비게이션 -->
                 <ul class="nav nav-tabs mb-3">
                     <li class="nav-item">
-                        <a class="nav-link font-weight-bold {% if active_tab != 'board' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=members">
+                        <a class="nav-link font-weight-bold {% if active_tab not in ['board', 'fee'] %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=members">
                             <i class="fas fa-address-book mr-1"></i>회원 주소록 ({{ members|length }})
                         </a>
                     </li>
@@ -53,9 +53,16 @@
                             <i class="fas fa-bullhorn mr-1"></i>공지 및 일정 ({{ boards|length }})
                         </a>
                     </li>
+                    {% if can_manage_fee %}
+                    <li class="nav-item">
+                        <a class="nav-link font-weight-bold {% if active_tab == 'fee' %}active{% endif %}" href="/group/{{ group.groupNo }}?tab=fee">
+                            <i class="fas fa-won-sign mr-1"></i>회비 관리 ({{ fees|length }})
+                        </a>
+                    </li>
+                    {% endif %}
                 </ul>
 
-                {% if active_tab != 'board' %}
+                {% if active_tab not in ['board', 'fee'] %}
                 <!-- TAB 1: 회원 주소록 -->
                 <div class="card shadow-sm mb-4">
                     <div class="card-header py-3 bg-white d-flex flex-wrap justify-content-between align-items-center">
@@ -130,12 +137,12 @@
                         </div>
                     </div>
                 </div>
-                {% else %}
+                {% elif active_tab == 'board' %}
                 <!-- TAB 2: 공지 및 일정 -->
                 <div class="card shadow-sm mb-4">
                     <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
                         <h6 class="m-0 font-weight-bold text-gray-800">모임 공지 및 일정 목록</h6>
-                        {% if my_membership %}
+                        {% if my_membership or user_Role == 'ADMIN' %}
                         <button type="button" class="btn btn-yd btn-sm" data-toggle="modal" data-target="#addBoardModal">
                             <i class="fas fa-pen mr-1"></i>새 글 / 일정 등록
                         </button>
@@ -159,12 +166,208 @@
                                 {% if b.eventLocation %}&nbsp;|&nbsp;<i class="fas fa-map-marker-alt mr-1"></i>{{ b.eventLocation }}{% endif %}
                             </div>
                             {% endif %}
-                            <p class="small text-gray-700 mb-0" style="white-space: pre-line;">{{ b.content }}</p>
+                            <p class="small text-gray-700 mb-3" style="white-space: pre-line;">{{ b.content }}</p>
+
+                            <!-- 참석자 및 참석메모 관리 영역 -->
+                            <div class="bg-light rounded p-2 border">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                                    <div class="small font-weight-bold text-dark">
+                                        <i class="fas fa-user-check text-warning mr-1"></i>참석 현황:
+                                        <span class="badge badge-success ml-1">참석 {{ b.attendCount }}</span>
+                                        <span class="badge badge-warning text-dark ml-1">미정 {{ b.maybeCount }}</span>
+                                        <span class="badge badge-secondary ml-1">불참 {{ b.absentCount }}</span>
+                                    </div>
+                                    {% if can_manage_fee %}
+                                    <button type="button" class="btn btn-xs btn-outline-dark py-0 px-2 small" data-toggle="collapse" data-target="#mgrAttend{{ b.boardNo }}">
+                                        회원 참석 대리 등록
+                                    </button>
+                                    {% endif %}
+                                </div>
+
+                                {% if my_membership or user_Role == 'ADMIN' %}
+                                <form method="post" action="/group/{{ group.groupNo }}/board/{{ b.boardNo }}/attend" class="form-row align-items-center mb-2">
+                                    <div class="col-auto mb-1">
+                                        <select name="attendStatus" class="form-control form-control-sm">
+                                            <option value="ATTEND" {% if b.myAttend and b.myAttend.attendStatus == 'ATTEND' %}selected{% endif %}>참석</option>
+                                            <option value="MAYBE" {% if b.myAttend and b.myAttend.attendStatus == 'MAYBE' %}selected{% endif %}>미정</option>
+                                            <option value="ABSENT" {% if b.myAttend and b.myAttend.attendStatus == 'ABSENT' %}selected{% endif %}>불참</option>
+                                        </select>
+                                    </div>
+                                    <div class="col mb-1">
+                                        <input type="text" name="attendMemo" class="form-control form-control-sm" value="{{ b.myAttend.attendMemo if b.myAttend and b.myAttend.attendMemo else '' }}" placeholder="참석 메모를 입력하세요 (예: 1명 동반, 10분 늦음)">
+                                    </div>
+                                    <div class="col-auto mb-1">
+                                        <button type="submit" class="btn btn-yd btn-sm">내 참석 저장</button>
+                                    </div>
+                                </form>
+                                {% endif %}
+
+                                {% if can_manage_fee %}
+                                <div class="collapse mb-2" id="mgrAttend{{ b.boardNo }}">
+                                    <form method="post" action="/group/{{ group.groupNo }}/board/{{ b.boardNo }}/attend" class="form-row align-items-center border-top pt-2">
+                                        <div class="col-md-3 mb-1">
+                                            <select name="memberNo" class="form-control form-control-sm" required>
+                                                {% for m in members %}
+                                                <option value="{{ m.memberNo }}">{{ m.memberName }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-2 mb-1">
+                                            <select name="attendStatus" class="form-control form-control-sm">
+                                                <option value="ATTEND">참석</option>
+                                                <option value="MAYBE">미정</option>
+                                                <option value="ABSENT">불참</option>
+                                            </select>
+                                        </div>
+                                        <div class="col mb-1">
+                                            <input type="text" name="attendMemo" class="form-control form-control-sm" placeholder="회원 참석 메모">
+                                        </div>
+                                        <div class="col-auto mb-1">
+                                            <button type="submit" class="btn btn-dark btn-sm">등록/수정</button>
+                                        </div>
+                                    </form>
+                                </div>
+                                {% endif %}
+
+                                {% if b.attends %}
+                                <div class="border-top pt-2">
+                                    {% for a in b.attends %}
+                                    <div class="d-flex justify-content-between align-items-center small py-1 {% if not loop.last %}border-bottom{% endif %}">
+                                        <div>
+                                            {% if a.attendStatus == 'ATTEND' %}
+                                            <span class="badge badge-success mr-1">참석</span>
+                                            {% elif a.attendStatus == 'MAYBE' %}
+                                            <span class="badge badge-warning text-dark mr-1">미정</span>
+                                            {% else %}
+                                            <span class="badge badge-secondary mr-1">불참</span>
+                                            {% endif %}
+                                            <strong class="text-dark">{{ a.memberName }}</strong>
+                                            {% if a.attendMemo %}
+                                            <span class="text-muted ml-2">- {{ a.attendMemo }}</span>
+                                            {% endif %}
+                                        </div>
+                                        {% if a.memberNo == user_No or can_manage_fee %}
+                                        <form method="post" action="/group/{{ group.groupNo }}/board/{{ b.boardNo }}/attend/delete" class="d-inline">
+                                            <input type="hidden" name="attendNo" value="{{ a.attendNo }}">
+                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="삭제">&times;</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
                         </div>
                         {% endfor %}
                         {% if not boards %}
                         <div class="text-center py-4 text-muted small">등록된 공지나 일정이 없습니다.</div>
                         {% endif %}
+                    </div>
+                </div>
+
+                {% elif active_tab == 'fee' and can_manage_fee %}
+                <!-- TAB 3: 회비 관리 (권한자 전용) -->
+                <div class="row mb-3">
+                    <div class="col-md-3 mb-2">
+                        <div class="card border-left-primary shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-primary mb-1">총 수입 (완납)</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ "{:,}".format(fee_summary.total_income) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <div class="card border-left-danger shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-danger mb-1">총 지출</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ "{:,}".format(fee_summary.total_expense) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <div class="card border-left-success shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-success mb-1">현재 잔액</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ "{:,}".format(fee_summary.balance) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <div class="card border-left-warning shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-warning mb-1">미납 합계</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ "{:,}".format(fee_summary.unpaid_amount) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">모임 회비 입출금 / 납부 내역</h6>
+                        <button type="button" class="btn btn-yd btn-sm" data-toggle="modal" data-target="#addFeeModal">
+                            <i class="fas fa-plus-circle mr-1"></i>회비 내역 등록
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 text-center">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>일자</th>
+                                        <th>구분</th>
+                                        <th>항목명</th>
+                                        <th>대상 회원</th>
+                                        <th>금액</th>
+                                        <th>납부 상태</th>
+                                        <th>메모</th>
+                                        <th>관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for f in fees %}
+                                    <tr>
+                                        <td class="small">{{ f.feeDate }}</td>
+                                        <td>
+                                            {% if f.feeType == 'INCOME' %}
+                                            <span class="badge badge-primary">수입(회비)</span>
+                                            {% else %}
+                                            <span class="badge badge-danger">지출</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="font-weight-bold text-dark">{{ f.feeTitle }}</td>
+                                        <td class="small">{{ f.memberName if f.memberName else '모임 공용' }}</td>
+                                        <td class="font-weight-bold">{{ "{:,}".format(f.amount) }}원</td>
+                                        <td>
+                                            {% if f.payStatus == 'PAID' %}
+                                            <span class="badge badge-success">완납/완료</span>
+                                            {% else %}
+                                            <span class="badge badge-warning text-dark">미납</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small text-muted">{{ f.memo if f.memo else '-' }}</td>
+                                        <td>
+                                            <form method="post" action="/group/{{ group.groupNo }}/fee/toggle" class="d-inline">
+                                                <input type="hidden" name="feeNo" value="{{ f.feeNo }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-secondary py-0 px-2 small">
+                                                    {{ '미납변경' if f.payStatus == 'PAID' else '완납처리' }}
+                                                </button>
+                                            </form>
+                                            <form method="post" action="/group/{{ group.groupNo }}/fee/delete" class="d-inline" onsubmit="return confirm('해당 회비 내역을 삭제하시겠습니까?');">
+                                                <input type="hidden" name="feeNo" value="{{ f.feeNo }}">
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">삭제</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% if not fees %}
+                                    <tr>
+                                        <td colspan="8" class="text-center py-4 text-muted small">등록된 회비 내역이 없습니다.</td>
+                                    </tr>
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
                 {% endif %}
@@ -173,6 +376,71 @@
         </div>
     </div>
 </div>
+
+<!-- 회비 내역 등록 모달 -->
+{% if can_manage_fee %}
+<div class="modal fade" id="addFeeModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <form method="post" action="/group/{{ group.groupNo }}/fee/add">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">회비 내역 등록</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">구분 *</label>
+                            <select name="feeType" class="form-control form-control-sm">
+                                <option value="INCOME">수입 (회비 납부)</option>
+                                <option value="EXPENSE">지출 (모임 경비)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">납부 상태</label>
+                            <select name="payStatus" class="form-control form-control-sm">
+                                <option value="PAID">완납 / 완료</option>
+                                <option value="UNPAID">미납</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">항목명 *</label>
+                        <input type="text" name="feeTitle" class="form-control form-control-sm" placeholder="예: 2026년 12월 정기회비, 송년회 식비" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">금액 (원) *</label>
+                            <input type="number" name="amount" min="0" step="1000" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="small font-weight-bold">일자 *</label>
+                            <input type="date" name="feeDate" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="small font-weight-bold">대상 회원 (선택)</label>
+                        <select name="memberNo" class="form-control form-control-sm">
+                            <option value="">모임 공용 (회원 미지정)</option>
+                            {% for m in members %}
+                            <option value="{{ m.memberNo }}">{{ m.memberName }} ({{ m.roleTitle }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="small font-weight-bold">메모</label>
+                        <input type="text" name="memo" class="form-control form-control-sm" placeholder="계좌이체, 영수증 번호 등">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-yd btn-sm">등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <!-- 회원 추가 모달 -->
 <div class="modal fade" id="addMemberModal" tabindex="-1" role="dialog">

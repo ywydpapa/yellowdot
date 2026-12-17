@@ -1,3 +1,4 @@
+import hmac
 import io
 import os
 import uuid
@@ -6,7 +7,8 @@ from typing import Optional
 from contextlib import asynccontextmanager
 import dotenv
 from PIL import Image
-from fastapi import FastAPI, Request, Form, Depends, HTTPException, File, UploadFile
+from pydantic import BaseModel
+from fastapi import FastAPI, Request, Form, Depends, HTTPException, File, UploadFile, Header
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -18,6 +20,7 @@ from init_db import init_database
 
 dotenv.load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY", "yellowdot-dev-secret-key-2026")
+USER_CREATE_API_KEY = os.getenv("USER_CREATE_API_KEY", "").strip()
 
 ORG_TYPE_LABELS = {
     "REGION": "지역 / 주소",
@@ -124,6 +127,119 @@ def require_admin(request: Request):
     if request.session.get("user_Role") != "ADMIN":
         raise HTTPException(status_code=403, detail="관리자 권한이 필요합니다.")
     return user_no
+
+
+async def create_member_record(
+    db,
+    login_id: str,
+    password: str,
+    member_name: str,
+    phone: str = "",
+    email: str = "",
+    member_mf: str = "M",
+    birth_date: str = "",
+    birth_type: str = "S",
+    address: str = "",
+    company_name: str = "",
+    job_title: str = "",
+    role: str = "USER",
+) -> Optional[int]:
+    """중복 아이디 확인 후 ydMember에 회원을 생성하고 memberNo 반환. 중복 시 None 반환."""
+    clean_id = login_id.strip()
+    chk = await db.execute(text("SELECT memberNo FROM ydMember WHERE loginId = :loginId"), {"loginId": clean_id})
+    if chk.fetchone():
+        return None
+
+    res = await db.execute(text("""
+        INSERT INTO ydMember (
+            loginId, password, memberName, phone, email, memberMF,
+            birthDate, birthType, address, companyName, jobTitle, role
+        ) VALUES (
+            :loginId, :password, :memberName, :phone, :email, :memberMF,
+            :birthDate, :birthType, :address, :companyName, :jobTitle, :role
+        )
+    """), {
+        "loginId": clean_id,
+        "password": hash_pw(password),
+        "memberName": member_name.strip(),
+        "phone": phone.strip(),
+        "email": email.strip(),
+        "memberMF": member_mf,
+        "birthDate": birth_date.strip(),
+        "birthType": birth_type,
+        "address": address.strip(),
+        "companyName": company_name.strip(),
+        "jobTitle": job_title.strip(),
+        "role": role if role in ("USER", "ADMIN") else "USER"
+    })
+    new_member_no = res.lastrowid if hasattr(res, "lastrowid") and res.lastrowid else None
+    if not new_member_no:
+        id_res = await db.execute(text("SELECT MAX(memberNo) FROM ydMember"))
+        new_member_no = id_res.scalar_one()
+    return new_member_no
+
+
+def can_manage_group(request: Request, group_role: Optional[str]) -> bool:
+    """시스템 관리자 또는 모임 관리자/운영진(ADMIN, STAFF) 여부 반환."""
+    if request.session.get("user_Role") == "ADMIN":
+        return True
+    return group_role in ("ADMIN", "STAFF")
+
+
+async def get_member_group_role(db, group_no: int, member_no: int) -> Optional[str]:
+    """해당 모임에서의 회원 권한(groupRole) 조회."""
+    res = await db.execute(text("""
+        SELECT groupRole FROM ydGroupMember
+        WHERE groupNo = :groupNo AND memberNo = :memberNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"groupNo": group_no, "memberNo": member_no})
+    row = res.fetchone()
+    return row._mapping["groupRole"] if row else None
+
+
+async def create_board_record(
+    db,
+    group_no: int,
+    board_type: str,
+    title: str,
+    content: str = "",
+    event_date: str = "",
+    event_location: str = "",
+    author_no: Optional[int] = None,
+) -> int:
+    """ydBoard에 공지/일정을 등록하고 boardNo를 반환."""
+    res = await db.execute(text("""
+        INSERT INTO ydBoard (groupNo, boardType, title, content, eventDate, eventLocation, authorNo)
+        VALUES (:groupNo, :boardType, :title, :content, :eventDate, :eventLocation, :authorNo)
+    """), {
+        "groupNo": group_no,
+        "boardType": board_type,
+        "title": title.strip(),
+        "content": content.strip(),
+        "eventDate": event_date.strip(),
+        "eventLocation": event_location.strip(),
+        "authorNo": author_no
+    })
+    new_board_no = res.lastrowid if hasattr(res, "lastrowid") and res.lastrowid else None
+    if not new_board_no:
+        id_res = await db.execute(text("SELECT MAX(boardNo) FROM ydBoard"))
+        new_board_no = id_res.scalar_one()
+    return new_board_no
+
+
+def verify_api_key(x_api_key: Optional[str], body_key: Optional[str]) -> Optional[JSONResponse]:
+    """앱 연동 API용 암호 검증. 실패 시 에러 JSONResponse 반환, 성공 시 None 반환."""
+    if not USER_CREATE_API_KEY:
+        return JSONResponse(
+            {"status": "error", "message": "서버에 API 암호(USER_CREATE_API_KEY)가 설정되지 않았습니다."},
+            status_code=503
+        )
+    provided_key = (x_api_key or body_key or "").strip()
+    if not provided_key or not hmac.compare_digest(provided_key, USER_CREATE_API_KEY):
+        return JSONResponse(
+            {"status": "error", "message": "API 암호가 올바르지 않습니다."},
+            status_code=401
+        )
+    return None
 
 
 async def record_member_history(
@@ -574,6 +690,11 @@ async def group_detail(request: Request, groupNo: int, q: str = "", tab: str = "
 
     # 내 해당 모임 멤버십 확인
     my_membership = next((m for m in members if m["memberNo"] == user_no), None)
+    my_group_role = my_membership["groupRole"] if my_membership else await get_member_group_role(db, groupNo, user_no)
+    can_manage = can_manage_group(request, my_group_role)
+
+    if tab == "fee" and not can_manage:
+        raise HTTPException(status_code=403, detail="회비 관리 권한이 없습니다.")
 
     # 모임 공지/일정 게시판
     b_res = await db.execute(text("""
@@ -585,6 +706,58 @@ async def group_detail(request: Request, groupNo: int, q: str = "", tab: str = "
         ORDER BY b.boardNo DESC
     """), {"groupNo": groupNo})
     boards = [dict(r._mapping) for r in b_res.fetchall()]
+
+    # 공지/일정별 참석자 및 참석메모 조회
+    attend_res = await db.execute(text("""
+        SELECT a.attendNo, a.boardNo, a.memberNo, a.attendStatus, a.attendMemo, a.regDate, a.modDate,
+               m.memberName, m.phone, m.companyName
+        FROM ydBoardAttend a
+        JOIN ydBoard b ON a.boardNo = b.boardNo
+        JOIN ydMember m ON a.memberNo = m.memberNo
+        WHERE b.groupNo = :groupNo
+          AND COALESCE(b.attrib, '') NOT LIKE '%XXX%'
+          AND COALESCE(a.attrib, '') NOT LIKE '%XXX%'
+          AND COALESCE(m.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY CASE a.attendStatus WHEN 'ATTEND' THEN 0 WHEN 'MAYBE' THEN 1 ELSE 2 END,
+                 m.memberName ASC
+    """), {"groupNo": groupNo})
+    attends_by_board = {}
+    for ar in attend_res.fetchall():
+        amap = dict(ar._mapping)
+        attends_by_board.setdefault(amap["boardNo"], []).append(amap)
+
+    for b in boards:
+        att_list = attends_by_board.get(b["boardNo"], [])
+        b["attends"] = att_list
+        b["attendCount"] = sum(1 for a in att_list if a["attendStatus"] == "ATTEND")
+        b["maybeCount"] = sum(1 for a in att_list if a["attendStatus"] == "MAYBE")
+        b["absentCount"] = sum(1 for a in att_list if a["attendStatus"] == "ABSENT")
+        b["myAttend"] = next((a for a in att_list if a["memberNo"] == user_no), None)
+
+    # 회비 관리 내역 (권한자만 조회)
+    fees = []
+    fee_summary = {"total_income": 0, "total_expense": 0, "balance": 0, "unpaid_amount": 0}
+    if can_manage:
+        f_res = await db.execute(text("""
+            SELECT f.feeNo, f.groupNo, f.memberNo, f.feeType, f.feeTitle, f.amount,
+                   f.feeDate, f.payStatus, f.memo, f.regDate,
+                   m.memberName
+            FROM ydGroupFee f
+            LEFT JOIN ydMember m ON f.memberNo = m.memberNo
+            WHERE f.groupNo = :groupNo AND COALESCE(f.attrib, '') NOT LIKE '%XXX%'
+            ORDER BY f.feeDate DESC, f.feeNo DESC
+        """), {"groupNo": groupNo})
+        fees = [dict(r._mapping) for r in f_res.fetchall()]
+        for f in fees:
+            amt = int(f["amount"] or 0)
+            if f["feeType"] == "INCOME":
+                if f["payStatus"] == "PAID":
+                    fee_summary["total_income"] += amt
+                else:
+                    fee_summary["unpaid_amount"] += amt
+            elif f["feeType"] == "EXPENSE" and f["payStatus"] == "PAID":
+                fee_summary["total_expense"] += amt
+        fee_summary["balance"] = fee_summary["total_income"] - fee_summary["total_expense"]
 
     # 모임에 아직 없는 전체 회원 목록 (초대용)
     inv_res = await db.execute(text("""
@@ -603,7 +776,10 @@ async def group_detail(request: Request, groupNo: int, q: str = "", tab: str = "
         "group": group,
         "members": members,
         "my_membership": my_membership,
+        "can_manage_fee": can_manage,
         "boards": boards,
+        "fees": fees,
+        "fee_summary": fee_summary,
         "invitable_members": invitable_members,
         "filter_q": q,
         "active_tab": tab,
@@ -679,20 +855,195 @@ async def add_group_board(
     if not user_no:
         return RedirectResponse(url="/", status_code=303)
 
-    await db.execute(text("""
-        INSERT INTO ydBoard (groupNo, boardType, title, content, eventDate, eventLocation, authorNo)
-        VALUES (:groupNo, :boardType, :title, :content, :eventDate, :eventLocation, :authorNo)
-    """), {
-        "groupNo": groupNo,
-        "boardType": boardType,
-        "title": title.strip(),
-        "content": content.strip(),
-        "eventDate": eventDate.strip(),
-        "eventLocation": eventLocation.strip(),
-        "authorNo": user_no
-    })
+    await create_board_record(
+        db,
+        group_no=groupNo,
+        board_type=boardType,
+        title=title,
+        content=content,
+        event_date=eventDate,
+        event_location=eventLocation,
+        author_no=user_no,
+    )
     await db.commit()
     return RedirectResponse(url=f"/group/{groupNo}?tab=board", status_code=303)
+
+
+@app.post("/group/{groupNo}/board/{boardNo}/attend")
+async def save_board_attend(
+    request: Request,
+    groupNo: int,
+    boardNo: int,
+    attendStatus: str = Form("ATTEND"),
+    attendMemo: str = Form(""),
+    memberNo: str = Form(""),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    target_member_no = int(memberNo) if memberNo.strip().isdigit() else user_no
+    if target_member_no != user_no:
+        my_role = await get_member_group_role(db, groupNo, user_no)
+        if not can_manage_group(request, my_role):
+            raise HTTPException(status_code=403, detail="다른 회원의 참석 정보를 수정할 권한이 없습니다.")
+
+    clean_status = attendStatus if attendStatus in ("ATTEND", "MAYBE", "ABSENT") else "ATTEND"
+    clean_memo = attendMemo.strip()
+
+    chk = await db.execute(text("""
+        SELECT attendNo FROM ydBoardAttend
+        WHERE boardNo = :boardNo AND memberNo = :memberNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"boardNo": boardNo, "memberNo": target_member_no})
+    row = chk.fetchone()
+    if row:
+        await db.execute(text("""
+            UPDATE ydBoardAttend
+            SET attendStatus = :attendStatus, attendMemo = :attendMemo, modDate = CURRENT_TIMESTAMP
+            WHERE attendNo = :attendNo
+        """), {
+            "attendStatus": clean_status,
+            "attendMemo": clean_memo,
+            "attendNo": row._mapping["attendNo"]
+        })
+    else:
+        await db.execute(text("""
+            INSERT INTO ydBoardAttend (boardNo, memberNo, attendStatus, attendMemo)
+            VALUES (:boardNo, :memberNo, :attendStatus, :attendMemo)
+        """), {
+            "boardNo": boardNo,
+            "memberNo": target_member_no,
+            "attendStatus": clean_status,
+            "attendMemo": clean_memo
+        })
+    await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=board", status_code=303)
+
+
+@app.post("/group/{groupNo}/board/{boardNo}/attend/delete")
+async def delete_board_attend(
+    request: Request,
+    groupNo: int,
+    boardNo: int,
+    attendNo: int = Form(...),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    res = await db.execute(text("""
+        SELECT memberNo FROM ydBoardAttend
+        WHERE attendNo = :attendNo AND boardNo = :boardNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"attendNo": attendNo, "boardNo": boardNo})
+    row = res.fetchone()
+    if row:
+        if row._mapping["memberNo"] != user_no:
+            my_role = await get_member_group_role(db, groupNo, user_no)
+            if not can_manage_group(request, my_role):
+                raise HTTPException(status_code=403, detail="참석 정보를 삭제할 권한이 없습니다.")
+        await db.execute(text("""
+            UPDATE ydBoardAttend SET attrib = 'XXX0000000', modDate = CURRENT_TIMESTAMP
+            WHERE attendNo = :attendNo
+        """), {"attendNo": attendNo})
+        await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=board", status_code=303)
+
+
+@app.post("/group/{groupNo}/fee/add")
+async def add_group_fee(
+    request: Request,
+    groupNo: int,
+    feeType: str = Form("INCOME"),
+    feeTitle: str = Form(...),
+    amount: int = Form(...),
+    feeDate: str = Form(...),
+    payStatus: str = Form("PAID"),
+    memberNo: str = Form(""),
+    memo: str = Form(""),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    my_role = await get_member_group_role(db, groupNo, user_no)
+    if not can_manage_group(request, my_role):
+        raise HTTPException(status_code=403, detail="회비 관리 권한이 없습니다.")
+
+    target_member = int(memberNo) if memberNo.strip().isdigit() else None
+    await db.execute(text("""
+        INSERT INTO ydGroupFee (
+            groupNo, memberNo, feeType, feeTitle, amount, feeDate, payStatus, memo, createdBy
+        ) VALUES (
+            :groupNo, :memberNo, :feeType, :feeTitle, :amount, :feeDate, :payStatus, :memo, :createdBy
+        )
+    """), {
+        "groupNo": groupNo,
+        "memberNo": target_member,
+        "feeType": feeType if feeType in ("INCOME", "EXPENSE") else "INCOME",
+        "feeTitle": feeTitle.strip(),
+        "amount": max(0, amount),
+        "feeDate": feeDate.strip(),
+        "payStatus": payStatus if payStatus in ("PAID", "UNPAID") else "PAID",
+        "memo": memo.strip(),
+        "createdBy": user_no
+    })
+    await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=fee", status_code=303)
+
+
+@app.post("/group/{groupNo}/fee/toggle")
+async def toggle_group_fee(
+    request: Request,
+    groupNo: int,
+    feeNo: int = Form(...),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    my_role = await get_member_group_role(db, groupNo, user_no)
+    if not can_manage_group(request, my_role):
+        raise HTTPException(status_code=403, detail="회비 관리 권한이 없습니다.")
+
+    res = await db.execute(text("""
+        SELECT payStatus FROM ydGroupFee
+        WHERE feeNo = :feeNo AND groupNo = :groupNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"feeNo": feeNo, "groupNo": groupNo})
+    row = res.fetchone()
+    if row:
+        new_status = "UNPAID" if row._mapping["payStatus"] == "PAID" else "PAID"
+        await db.execute(text("UPDATE ydGroupFee SET payStatus = :status WHERE feeNo = :feeNo"), {
+            "status": new_status, "feeNo": feeNo
+        })
+        await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=fee", status_code=303)
+
+
+@app.post("/group/{groupNo}/fee/delete")
+async def delete_group_fee(
+    request: Request,
+    groupNo: int,
+    feeNo: int = Form(...),
+    db=Depends(get_db)
+):
+    user_no = request.session.get("user_No")
+    if not user_no:
+        return RedirectResponse(url="/", status_code=303)
+
+    my_role = await get_member_group_role(db, groupNo, user_no)
+    if not can_manage_group(request, my_role):
+        raise HTTPException(status_code=403, detail="회비 관리 권한이 없습니다.")
+
+    await db.execute(text("""
+        UPDATE ydGroupFee SET attrib = 'XXX0000000'
+        WHERE feeNo = :feeNo AND groupNo = :groupNo
+    """), {"feeNo": feeNo, "groupNo": groupNo})
+    await db.commit()
+    return RedirectResponse(url=f"/group/{groupNo}?tab=fee", status_code=303)
 
 
 @app.get("/orgs", response_class=HTMLResponse)
@@ -954,37 +1305,23 @@ async def admin_member_create(
     if not user_no:
         return RedirectResponse(url="/", status_code=303)
 
-    clean_id = loginId.strip()
-    chk = await db.execute(text("SELECT memberNo FROM ydMember WHERE loginId = :loginId"), {"loginId": clean_id})
-    if chk.fetchone():
+    new_member_no = await create_member_record(
+        db,
+        login_id=loginId,
+        password=password,
+        member_name=memberName,
+        phone=phone,
+        email=email,
+        member_mf=memberMF,
+        birth_date=birthDate,
+        birth_type=birthType,
+        address=address,
+        company_name=companyName,
+        job_title=jobTitle,
+        role=role,
+    )
+    if new_member_no is None:
         return RedirectResponse(url="/admin?tab=members&err=duplicate_id", status_code=303)
-
-    res = await db.execute(text("""
-        INSERT INTO ydMember (
-            loginId, password, memberName, phone, email, memberMF,
-            birthDate, birthType, address, companyName, jobTitle, role
-        ) VALUES (
-            :loginId, :password, :memberName, :phone, :email, :memberMF,
-            :birthDate, :birthType, :address, :companyName, :jobTitle, :role
-        )
-    """), {
-        "loginId": clean_id,
-        "password": hash_pw(password),
-        "memberName": memberName.strip(),
-        "phone": phone.strip(),
-        "email": email.strip(),
-        "memberMF": memberMF,
-        "birthDate": birthDate.strip(),
-        "birthType": birthType,
-        "address": address.strip(),
-        "companyName": companyName.strip(),
-        "jobTitle": jobTitle.strip(),
-        "role": role if role in ("USER", "ADMIN") else "USER"
-    })
-    new_member_no = res.lastrowid if hasattr(res, "lastrowid") and res.lastrowid else None
-    if not new_member_no:
-        id_res = await db.execute(text("SELECT MAX(memberNo) FROM ydMember"))
-        new_member_no = id_res.scalar_one()
 
     photo_path = await save_member_image(photoFile, "photo", new_member_no)
     card_path = await save_member_image(cardFile, "card", new_member_no)
@@ -1259,3 +1596,134 @@ async def admin_org_delete(
     await db.execute(text("UPDATE ydOrganization SET attrib = 'XXX0000000' WHERE orgNo = :orgNo"), {"orgNo": orgNo})
     await db.commit()
     return RedirectResponse(url="/admin?tab=orgs&msg=org_deleted", status_code=303)
+
+
+# ==================== 앱 연동용 REST API ====================
+
+class UserCreateApiRequest(BaseModel):
+    loginId: str
+    password: str
+    memberName: str
+    phone: str = ""
+    email: str = ""
+    memberMF: str = "M"
+    birthDate: str = ""
+    birthType: str = "S"
+    address: str = ""
+    companyName: str = ""
+    jobTitle: str = ""
+    role: str = "USER"
+    apiPassword: Optional[str] = None
+
+
+@app.post("/api/users", status_code=201)
+async def api_create_user(
+    payload: UserCreateApiRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+    db=Depends(get_db)
+):
+    """앱에서 사용자 생성을 위한 REST API (생성 암호 검증 필수)."""
+    auth_err = verify_api_key(x_api_key, payload.apiPassword)
+    if auth_err:
+        return auth_err
+
+    if not payload.loginId.strip() or not payload.password or not payload.memberName.strip():
+        return JSONResponse(
+            {"status": "error", "message": "loginId, password, memberName은 필수입니다."},
+            status_code=400
+        )
+
+    new_member_no = await create_member_record(
+        db,
+        login_id=payload.loginId,
+        password=payload.password,
+        member_name=payload.memberName,
+        phone=payload.phone,
+        email=payload.email,
+        member_mf=payload.memberMF,
+        birth_date=payload.birthDate,
+        birth_type=payload.birthType,
+        address=payload.address,
+        company_name=payload.companyName,
+        job_title=payload.jobTitle,
+        role=payload.role,
+    )
+    if new_member_no is None:
+        return JSONResponse(
+            {"status": "error", "message": "이미 사용 중인 아이디입니다."},
+            status_code=409
+        )
+
+    await db.commit()
+    return {
+        "status": "success",
+        "memberNo": new_member_no,
+        "loginId": payload.loginId.strip(),
+        "memberName": payload.memberName.strip(),
+        "role": payload.role if payload.role in ("USER", "ADMIN") else "USER"
+    }
+
+
+class BoardCreateApiRequest(BaseModel):
+    groupNo: int
+    boardType: str = "NOTICE"
+    title: str
+    content: str = ""
+    eventDate: str = ""
+    eventLocation: str = ""
+    authorNo: Optional[int] = None
+    apiPassword: Optional[str] = None
+
+
+@app.post("/api/boards", status_code=201)
+async def api_create_board(
+    payload: BoardCreateApiRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+    db=Depends(get_db)
+):
+    """앱에서 모임 공지(NOTICE) 및 일정(EVENT)을 등록하기 위한 REST API."""
+    auth_err = verify_api_key(x_api_key, payload.apiPassword)
+    if auth_err:
+        return auth_err
+
+    b_type = payload.boardType.strip().upper()
+    if b_type not in ("NOTICE", "EVENT"):
+        return JSONResponse(
+            {"status": "error", "message": "boardType은 NOTICE 또는 EVENT여야 합니다."},
+            status_code=400
+        )
+
+    if not payload.title.strip():
+        return JSONResponse(
+            {"status": "error", "message": "제목(title)은 필수입니다."},
+            status_code=400
+        )
+
+    g_chk = await db.execute(text("""
+        SELECT groupNo FROM ydGroup
+        WHERE groupNo = :groupNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"groupNo": payload.groupNo})
+    if not g_chk.fetchone():
+        return JSONResponse(
+            {"status": "error", "message": "존재하지 않는 모임입니다."},
+            status_code=404
+        )
+
+    new_board_no = await create_board_record(
+        db,
+        group_no=payload.groupNo,
+        board_type=b_type,
+        title=payload.title,
+        content=payload.content,
+        event_date=payload.eventDate,
+        event_location=payload.eventLocation,
+        author_no=payload.authorNo,
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "boardNo": new_board_no,
+        "groupNo": payload.groupNo,
+        "boardType": b_type,
+        "title": payload.title.strip()
+    }

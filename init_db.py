@@ -134,6 +134,38 @@ async def init_database(db):
             attrib VARCHAR(20) DEFAULT '1000010000'
         )
     """))
+
+    # 7. 공지/일정별 참석자 및 참석메모 테이블
+    await db.execute(text(f"""
+        CREATE TABLE IF NOT EXISTS ydBoardAttend (
+            attendNo {pk_auto},
+            boardNo INT NOT NULL,
+            memberNo INT NOT NULL,
+            attendStatus VARCHAR(20) NOT NULL DEFAULT 'ATTEND',
+            attendMemo VARCHAR(300) NULL,
+            regDate {dt_default},
+            modDate DATETIME NULL,
+            attrib VARCHAR(20) DEFAULT '1000010000'
+        )
+    """))
+
+    # 8. 모임별 회비 관리 테이블
+    await db.execute(text(f"""
+        CREATE TABLE IF NOT EXISTS ydGroupFee (
+            feeNo {pk_auto},
+            groupNo INT NOT NULL,
+            memberNo INT NULL,
+            feeType VARCHAR(20) NOT NULL DEFAULT 'INCOME',
+            feeTitle VARCHAR(150) NOT NULL,
+            amount INT NOT NULL DEFAULT 0,
+            feeDate VARCHAR(20) NOT NULL,
+            payStatus VARCHAR(20) NOT NULL DEFAULT 'PAID',
+            memo VARCHAR(300) NULL,
+            createdBy INT NULL,
+            regDate {dt_default},
+            attrib VARCHAR(20) DEFAULT '1000010000'
+        )
+    """))
     await db.commit()
 
     # 초기 시드 데이터 확인
