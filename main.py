@@ -465,6 +465,14 @@ async def privacy_page(request: Request):
     })
 
 
+@app.get("/child-safety", response_class=HTMLResponse)
+async def child_safety_page(request: Request):
+    return templates.TemplateResponse("legal/child_safety.html", {
+        "request": request,
+        "user_No": request.session.get("user_No"),
+    })
+
+
 @app.get("/register", response_class=HTMLResponse)
 async def register_page(request: Request):
     return templates.TemplateResponse("login/register.html", {"request": request, "error": None})

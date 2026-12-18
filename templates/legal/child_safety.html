@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include 'comm/header.html' %}
+</head>
+<body class="bg-light">
+<div class="container py-5" style="max-width: 860px;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center">
+                <img src="/static/img/yellowdot-icon.svg" alt="Yellow Dot" style="width: 30px; height: 30px;" class="mr-2">
+                <h1 class="h5 m-0 font-weight-bold text-gray-900">Yellow Dot 아동안전표준 (Child Safety Standards)</h1>
+            </div>
+            <div>
+                {% if user_No %}
+                <a href="/dashboard" class="btn btn-outline-dark btn-sm">대시보드로 돌아가기</a>
+                {% else %}
+                <a href="/" class="btn btn-yd btn-sm">로그인</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card-body p-4 text-gray-800" style="line-height: 1.75; font-size: 0.94rem;">
+            <p class="text-muted small mb-4">시행일: 2026년 12월 18일</p>
+
+            <p>
+                <strong>Yellow Dot</strong>은 아동·청소년의 안전과 권리를 최우선으로 보호하며,
+                <strong>아동 성적 학대 및 착취(CSAE: Child Sexual Abuse and Exploitation)</strong>와 관련된 모든 콘텐츠 및 행위에 대해 엄격한 무관용 원칙을 적용합니다.
+            </p>
+
+            <h2 class="h6 font-weight-bold mt-4">1. 금지되는 콘텐츠 및 행위</h2>
+            <ul>
+                <li>아동·청소년 성착취물(CSAM)의 제작, 게시, 공유, 유포 및 소지 행위</li>
+                <li>미성년자를 대상으로 한 온라인 그루밍(성적 유인), 성적 대화 요구, 협박 또는 부적절한 접촉 시도</li>
+                <li>아동·청소년을 성적 대상화하거나 학대·착취를 조장·미화하는 텍스트, 이미지, 문서, 외부 링크 게시</li>
+                <li>모임 게시판, 프로필 사진, 명함, 회칙/문서 자료실 등 서비스 내 모든 기능을 악용한 아동 안전 침해 행위</li>
+            </ul>
+
+            <h2 class="h6 font-weight-bold mt-4">2. 예방 및 보호 조치</h2>
+            <ul>
+                <li><strong>접근 및 권한 관리</strong>: 모임별 회원 관리 및 관리자 권한 분리를 통해 비인가 사용자의 무단 게시·접근을 통제합니다.</li>
+                <li><strong>업로드 파일 검증</strong>: 프로필 사진, 명함, 문서 파일 업로드 시 허용 형식과 용량을 검증하며, 위반 콘텐츠 발견 시 즉시 삭제·차단합니다.</li>
+                <li><strong>계정 제재</strong>: 본 아동안전표준을 위반한 계정은 사전 통보 없이 즉시 비활성화 및 영구 이용 정지 처리됩니다.</li>
+            </ul>
+
+            <h2 class="h6 font-weight-bold mt-4">3. 신고 접수 및 대응 절차</h2>
+            <ul>
+                <li>이용자는 서비스 내에서 아동 성착취·학대 의심 콘텐츠나 계정을 발견한 경우 즉시 아래 아동 안전 담당자 이메일로 신고할 수 있습니다.</li>
+                <li>신고 접수 시 운영팀은 지체 없이 해당 콘텐츠를 검토하여 삭제 및 게시자 계정 차단 조치를 취합니다.</li>
+                <li>명백한 불법 행위 및 아동 성착취물(CSAM)이 확인될 경우, 관련 법령에 따라 경찰청 등 관계 법집행기관 및 아동보호 전문기관에 즉시 신고하고 수사에 적극 협조합니다.</li>
+            </ul>
+
+            <h2 class="h6 font-weight-bold mt-4">4. 관련 법령 준수</h2>
+            <p>
+                Yellow Dot은 「아동·청소년의 성보호에 관한 법률」, 「정보통신망 이용촉진 및 정보보호 등에 관한 법률」 등 국내외 아동 보호 관련 법령을 철저히 준수합니다.
+            </p>
+
+            <h2 class="h6 font-weight-bold mt-4">5. 아동 안전 담당자 및 신고 연락처</h2>
+            <p class="mb-0">
+                아동 안전 관련 문의 및 위반 신고는 아래 연락처로 접수해 주시기 바랍니다.<br>
+                <strong>서비스명</strong>: Yellow Dot<br>
+                <strong>이메일</strong>: <a href="mailto:yellow@yellowdot.kr">yellow@yellowdot.kr</a><br>
+                <strong>관련 정책</strong>: <a href="/privacy">개인정보처리방침 보기</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% include 'comm/script.html' %}
+</body>
+</html>
